@@ -46,6 +46,24 @@ services:
     depends_on:
       - db_test
 
+  # 4. بوت تليجرام التنفيذي للذكاء الاصطناعي (Testing Telegram Bot)
+  telegram_bot_test:
+    image: python:3.11-slim
+    container_name: dic_telegram_bot_test
+    working_dir: /code
+    restart: always
+    env_file:
+      - .env
+    environment:
+      APP_ENV: testing
+      DATABASE_URL: postgresql://dic_admin:TestPassword123!@db_test:5432/dic_donor_test
+      PYTHONUNBUFFERED: "1"
+    volumes:
+      - ./:/code
+    command: sh -c "pip install --no-cache-dir -r requirements_bot.txt && python -m app.telegram_bot"
+    depends_on:
+      - db_test
+
 volumes:
   pgdata_test:
     name: oci-server_pgdata_test

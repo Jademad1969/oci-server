@@ -244,17 +244,18 @@ def render_executive_slide(
 _AI_CACHE: dict[str, tuple[float, str, str]] = {}
 _AI_CACHE_TTL_SECONDS = 7200  # 2 hours
 
-async def get_gemini_recommendations(role: str, report_title: str, facts: dict[str, Any]) -> tuple[str, str]:
+async def get_gemini_recommendations(role: str, report_title: str, facts: dict[str, Any]) -> tuple[str, str, dict[str, int]]:
     """Call Gemini Flash grounded strictly in verified SQL facts with minimal thinking, completeness check, and 2h cache."""
+    zero_usage = {"prompt": 0, "output": 0, "thinking": 0, "total": 0}
     if not GEMINI_API_KEY:
-        return "", "NO_KEY"
+        return "", "NO_KEY", zero_usage
 
     facts_json = json.dumps(facts, ensure_ascii=False, sort_keys=True, default=str)
     cache_key = hashlib.sha256(f"{role}|{report_title}|{facts_json}".encode("utf-8")).hexdigest()
     now_ts = time.time()
     cached = _AI_CACHE.get(cache_key)
     if cached and (now_ts - cached[0]) < _AI_CACHE_TTL_SECONDS:
-        return cached[1], f"CACHE:{cached[2]}"
+        return cached[1], f"CACHE:{cached[2]}", zero_usage
 
     role_guidance = {
         "BOARD": "أنت مستشار استراتيجي لعضو مجلس إدارة جمعية اكتشف الإسلام. قدّم قراءة استراتيجية مركزة و2-3 توصيات حوكمة/تنمية موارد عالية المستوى.",
@@ -311,18 +312,25 @@ async def get_gemini_recommendations(role: str, report_title: str, facts: dict[s
                     finish_reason = cand.get("finishReason", "")
                     parts = (cand.get("content") or {}).get("parts") or []
                     txt = "".join(p.get("text", "") for p in parts if not p.get("thought")).strip()
+                    um = data.get("usageMetadata") or {}
+                    usage = {
+                        "prompt": int(um.get("promptTokenCount") or 0),
+                        "output": int(um.get("candidatesTokenCount") or 0),
+                        "thinking": int(um.get("thoughtsTokenCount") or 0),
+                        "total": int(um.get("totalTokenCount") or 0),
+                    }
                     if txt and finish_reason != "MAX_TOKENS":
                         _AI_CACHE[cache_key] = (now_ts, txt, m)
-                        return txt, f"OK:{m}"
+                        return txt, f"OK:{m}", usage
                     logger.warning("Gemini (%s) incomplete finishReason=%s", m, finish_reason)
                     last_status = f"INCOMPLETE:{finish_reason}"
                     continue
                 last_status = f"HTTP_{r.status_code}"
                 logger.warning("Gemini (%s) HTTP %s: %s", m, r.status_code, r.text[:160])
-        return "", last_status
+        return "", last_status, zero_usage
     except Exception as ex:
         logger.warning("Gemini error: %s", ex)
-        return "", "ERR"
+        return "", "ERR", zero_usage
 
 # ==============================================================================
 # 3. VERIFIED ZERO-HALLUCINATION SQL ANALYTICS REPORTS
@@ -1144,6 +1152,66 @@ async def handle_update(pool: asyncpg.Pool, client: httpx.AsyncClient, upd: dict
 
         role = user_rec["eff_role"]
 
+        # Admin-only /usage command for live Gemini token & quota monitoring
+        if (text_in.startswith("/usage") or text_in.lower() == "usage") and user_rec["role_code"] == "ADMIN":
+            async with pool.acquire() as conn:
+                today_s = await conn.fetchrow("""
+                    SELECT COUNT(*) AS total_reqs,
+                           COUNT(*) FILTER (WHERE ai_status LIKE 'OK:%') AS api_calls,
+                           COUNT(*) FILTER (WHERE ai_status LIKE 'CACHE:%') AS cache_hits,
+                           COUNT(*) FILTER (WHERE ai_status LIKE 'HTTP_429%') AS rate_limited,
+                           COALESCE(SUM(prompt_tokens), 0) AS p_tok,
+                           COALESCE(SUM(output_tokens), 0) AS o_tok,
+                           COALESCE(SUM(thinking_tokens), 0) AS th_tok,
+                           COALESCE(SUM(total_tokens), 0) AS t_tok
+                    FROM sys_ai_audit_log
+                    WHERE (created_at AT TIME ZONE 'Asia/Bahrain')::date = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Bahrain')::date
+                """)
+                month_s = await conn.fetchrow("""
+                    SELECT COUNT(*) AS total_reqs,
+                           COUNT(*) FILTER (WHERE ai_status LIKE 'OK:%') AS api_calls,
+                           COUNT(*) FILTER (WHERE ai_status LIKE 'CACHE:%') AS cache_hits,
+                           COALESCE(SUM(total_tokens), 0) AS t_tok
+                    FROM sys_ai_audit_log
+                    WHERE DATE_TRUNC('month', created_at AT TIME ZONE 'Asia/Bahrain') = DATE_TRUNC('month', CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Bahrain')
+                """)
+                recent = await conn.fetch("""
+                    SELECT display_name, query_key, ai_status, total_tokens,
+                           TO_CHAR(created_at AT TIME ZONE 'Asia/Bahrain', 'HH24:MI') AS tm
+                    FROM sys_ai_audit_log
+                    ORDER BY log_id DESC LIMIT 5
+                """)
+            t_req = int(today_s["total_reqs"])
+            t_api = int(today_s["api_calls"])
+            t_cache = int(today_s["cache_hits"])
+            cache_pct = (t_cache / t_req * 100.0) if t_req else 0.0
+            m_tok = int(month_s["t_tok"])
+            est_cost_usd = (m_tok / 1_000_000.0) * 0.40  # rough Flash blended estimate if paid
+            rec_lines = [
+                f"• <code>{r['tm']}</code> {html.escape(r['display_name'] or '')} — <code>{r['query_key']}</code> ({'⚡كاش 0' if str(r['ai_status']).startswith('CACHE:') else str(r['total_tokens']) + ' tok'})"
+                for r in recent
+            ]
+            msg_html = (
+                f"📊 <b>متابعة استهلاك وكيل الذكاء الاصطناعي (Gemini)</b>\n"
+                f"━━━━━━━━━━━━━━━━━━\n"
+                f"📅 <b>اليوم (بتوقيت البحرين):</b>\n"
+                f"• إجمالي التقارير: <b>{t_req}</b> (نداء API: <b>{t_api}</b> | من الكاش: <b>{t_cache}</b> — توفير {cache_pct:.0f}%)\n"
+                f"• التوكنز المستهلكة: <b>{int(today_s['t_tok']):,}</b>\n"
+                f"  (إدخال: {int(today_s['p_tok']):,} | إخراج: {int(today_s['o_tok']):,} | تفكير: {int(today_s['th_tok']):,})\n"
+                + (f"⚠️ تحذير حد مجاني (429): <b>{int(today_s['rate_limited'])}</b>\n" if int(today_s["rate_limited"]) > 0 else "✅ الحالة: <b>سليمة ومستقرة</b>\n")
+                + f"\n🗓️ <b>الشهر الحالي:</b>\n"
+                f"• إجمالي التقارير: <b>{int(month_s['total_reqs'])}</b> (API: {int(month_s['api_calls'])} | كاش: {int(month_s['cache_hits'])})\n"
+                f"• إجمالي التوكنز: <b>{m_tok:,}</b> (ما يعادل ~<code>${est_cost_usd:.4f}</code>)\n\n"
+                f"🕒 <b>آخر 5 استعلامات:</b>\n" + ("\n".join(rec_lines) if rec_lines else "لا توجد سجلات")
+            )
+            await tg_call(client, "sendMessage", {
+                "chat_id": chat_id,
+                "parse_mode": "HTML",
+                "text": msg_html,
+                "reply_markup": {"inline_keyboard": [[{"text": "🏠 القائمة الرئيسية", "callback_data": "menu:home"}]]},
+            })
+            return
+
         # Admin-only /users command to view & manage authorized Telegram users
         if (text_in.startswith("/users") or text_in.lower() == "users") and user_rec["role_code"] == "ADMIN":
             async with pool.acquire() as conn:
@@ -1196,7 +1264,7 @@ async def handle_update(pool: asyncpg.Pool, client: httpx.AsyncClient, upd: dict
             return
 
         # Default: Show Main Menu
-        admin_hint = "\n_💡 أوامر المدير: /role لتبديل الدور • /users لإدارة المستخدمين_" if user_rec["role_code"] == "ADMIN" else ""
+        admin_hint = "\n_💡 أوامر المدير: /role لتبديل الدور • /users للمستخدمين • /usage لاستهلاك AI_" if user_rec["role_code"] == "ADMIN" else ""
         await tg_call(client, "sendMessage", {
             "chat_id": chat_id,
             "parse_mode": "Markdown",
@@ -1326,7 +1394,7 @@ async def handle_update(pool: asyncpg.Pool, client: httpx.AsyncClient, upd: dict
             await tg_call(client, "sendChatAction", {"chat_id": chat_id, "action": "upload_photo"})
             try:
                 res = await run_report(pool, qkey, role)
-                ai_text, ai_status = await get_gemini_recommendations(role, res["title"], res["facts"])
+                ai_text, ai_status, ai_usage = await get_gemini_recommendations(role, res["title"], res["facts"])
 
                 # Remove temporary waiting message cleanly
                 if wait_msg_id:
@@ -1354,12 +1422,15 @@ async def handle_update(pool: asyncpg.Pool, client: httpx.AsyncClient, upd: dict
                     "reply_markup": nav_kb,
                 })
 
-                # 3. Audit Log
+                # 3. Audit Log with exact Gemini token usage
                 async with pool.acquire() as conn:
                     await conn.execute("""
-                        INSERT INTO sys_ai_audit_log (chat_id, display_name, role_used, query_key, summary_text, ai_model, ai_status)
-                        VALUES ($1, $2, $3, $4, $5, $6, $7)
-                    """, chat_id, user_rec["display_name"], role, qkey, res["title"], GEMINI_MODEL, ai_status)
+                        INSERT INTO sys_ai_audit_log (
+                            chat_id, display_name, role_used, query_key, summary_text, ai_model, ai_status,
+                            prompt_tokens, output_tokens, thinking_tokens, total_tokens
+                        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+                    """, chat_id, user_rec["display_name"], role, qkey, res["title"], GEMINI_MODEL, ai_status,
+                        ai_usage["prompt"], ai_usage["output"], ai_usage["thinking"], ai_usage["total"])
             except Exception as ex:
                 if wait_msg_id:
                     await tg_call(client, "deleteMessage", {"chat_id": chat_id, "message_id": wait_msg_id})

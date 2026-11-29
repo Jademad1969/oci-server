@@ -185,8 +185,18 @@
                                         </span>
                                     </td>
                                     <td class="py-2.5 px-3 text-center">
-                                        <div class="font-mono font-extrabold text-[#003d58]" x-text="r.donor_total_risk_pts"></div>
-                                        <div class="text-[10px] text-slate-400" x-text="r.donor_delayed_so_count + ' SO' + (r.donor_delayed_so_count > 1 ? 's' : '')"></div>
+                                        <div class="inline-flex items-center gap-1">
+                                            <span class="font-mono font-extrabold text-[#003d58]" x-text="r.donor_total_risk_pts"></span>
+                                            <span class="px-1.5 py-0.2 rounded-full text-[9px] font-extrabold border"
+                                                  :class="r.donor_risk_tier === 'Critical' ? 'bg-rose-100 text-rose-800 border-rose-300' : (r.donor_risk_tier === 'High' ? 'bg-amber-100 text-amber-900 border-amber-300' : (r.donor_risk_tier === 'Medium' ? 'bg-yellow-100 text-yellow-800 border-yellow-300' : 'bg-slate-100 text-slate-600 border-slate-300'))"
+                                                  x-text="r.donor_risk_tier || 'Low'"></span>
+                                        </div>
+                                        <div class="text-[10px] text-slate-400">
+                                            <span x-text="r.donor_delayed_so_count + ' delayed'"></span>
+                                            <template x-if="(r.donor_healthy_so_count || 0) > 0">
+                                                <span class="text-emerald-700 font-bold ml-1" :title="'Healthy Active SOs discount: -' + r.donor_healthy_discount_pct + '%'" x-text="'· 🛡️' + r.donor_healthy_so_count + ' (-' + r.donor_healthy_discount_pct + '%)'"></span>
+                                            </template>
+                                        </div>
                                     </td>
                                     <td class="py-2.5 px-3">
                                         <div class="font-bold text-[#003d58]">
@@ -211,7 +221,12 @@
                                     <td class="py-2.5 px-3">
                                         <template x-if="r.last_call_date">
                                             <div>
-                                                <div class="font-mono text-[11px] font-bold text-slate-700" x-text="r.last_call_date"></div>
+                                                <div class="font-mono text-[11px] font-bold text-slate-700">
+                                                    <span x-text="r.last_call_date"></span>
+                                                    <template x-if="r.last_call_source === 'DONOR'">
+                                                        <span class="ml-1 px-1 py-0.2 rounded bg-sky-100 text-sky-800 text-[9px] font-bold">Donor</span>
+                                                    </template>
+                                                </div>
                                                 <div class="text-[10px] text-slate-500 truncate max-w-[160px]" x-text="(r.last_call_result || 'Logged') + (r.last_call_by ? ' · ' + r.last_call_by : '')"></div>
                                             </div>
                                         </template>

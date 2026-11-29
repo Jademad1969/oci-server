@@ -223,6 +223,74 @@
                     </div>
                 </div>
 
+                <!-- 3. V2 Rules: Grace Period, Inactive SO Multiplier & Healthy SO Donor Mitigation -->
+                <div class="space-y-3 pt-4 border-t border-[#d7d3cb]/70">
+                    <h3 class="text-xs font-bold uppercase tracking-wider text-[#003d58]">3. Grace Period, Status Multiplier &amp; Donor Healthy-SO Mitigation (V2)</h3>
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                        <div class="p-3.5 rounded-xl bg-emerald-50/60 border border-emerald-200 space-y-1.5">
+                            <label class="block text-xs font-bold text-emerald-900">🛡️ Grace Period (Months)</label>
+                            <p class="text-[11px] text-emerald-800/80">Delay ≤ this value scores 0 (Healthy)</p>
+                            <input type="number" min="0" max="12" x-model.number="soConfig.grace_delay_months" required
+                                   class="w-full h-9 px-3 bg-white border border-emerald-300 rounded-lg font-mono font-bold text-emerald-900">
+                        </div>
+                        <div class="p-3.5 rounded-xl bg-slate-50 border border-[#d7d3cb] space-y-1.5">
+                            <label class="block text-xs font-bold text-[#003d58]">⏸ Inactive SO Multiplier (0.00–1.00)</label>
+                            <p class="text-[11px] text-[#757277]">Stopped SOs multiplied by this factor (default 0.50)</p>
+                            <input type="number" step="0.05" min="0" max="1" x-model.number="soConfig.inactive_so_multiplier" required
+                                   class="w-full h-9 px-3 bg-white border border-[#d7d3cb] rounded-lg font-mono font-bold text-[#003d58]">
+                        </div>
+                        <div class="p-3.5 rounded-xl bg-sky-50/60 border border-sky-200 space-y-1.5">
+                            <label class="block text-xs font-bold text-sky-900">💚 Healthy Active SOs Max Discount (%)</label>
+                            <p class="text-[11px] text-sky-800/80">Max donor risk reduction when other active SOs are healthy</p>
+                            <input type="number" min="0" max="80" x-model.number="soConfig.healthy_so_max_discount_pct" required
+                                   class="w-full h-9 px-3 bg-white border border-sky-300 rounded-lg font-mono font-bold text-sky-900">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 4. Follow-up Result Weights (lkp_follow_results) -->
+                <div class="space-y-3 pt-4 border-t border-[#d7d3cb]/70" x-show="soConfig.follow_result_weights && soConfig.follow_result_weights.length > 0">
+                    <div>
+                        <h3 class="text-xs font-bold uppercase tracking-wider text-[#003d58]">4. Follow-up Result Risk Weights (أوزان نتائج المتابعة)</h3>
+                        <p class="text-[11px] text-[#757277] mt-0.5">Controls each follow-up result's sub-score (0–100), overall SO risk multiplier (e.g. 0.20 for WILL STOP), and whether overdue/stale follow-up escalates back to 85.</p>
+                    </div>
+                    <div class="overflow-x-auto rounded-xl border border-[#d7d3cb]">
+                        <table class="w-full text-xs text-left">
+                            <thead class="bg-[#faf8f2] text-[#003d58] font-bold border-b border-[#d7d3cb]">
+                                <tr>
+                                    <th class="py-2 px-3">Code</th>
+                                    <th class="py-2 px-3">Result (AR / EN)</th>
+                                    <th class="py-2 px-3 text-center">Follow-up Sub-score (0–100)</th>
+                                    <th class="py-2 px-3 text-center">SO Multiplier (0.00–1.50)</th>
+                                    <th class="py-2 px-3 text-center">Escalate if Stale / Overdue?</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-100">
+                                <template x-for="fw in soConfig.follow_result_weights" :key="fw.result_cd">
+                                    <tr class="hover:bg-[#fffaea]/40">
+                                        <td class="py-2 px-3 font-mono font-bold text-slate-600" x-text="fw.result_cd"></td>
+                                        <td class="py-2 px-3 font-bold text-[#003d58]">
+                                            <span x-text="fw.result_nm"></span>
+                                            <span class="text-slate-400 font-normal ml-1" x-text="'(' + fw.result_enm + ')'"></span>
+                                        </td>
+                                        <td class="py-2 px-3 text-center">
+                                            <input type="number" min="0" max="100" x-model.number="fw.risk_subscore"
+                                                   class="w-20 h-8 px-2 text-center bg-white border border-[#d7d3cb] rounded-lg font-mono font-bold text-[#003d58]">
+                                        </td>
+                                        <td class="py-2 px-3 text-center">
+                                            <input type="number" step="0.05" min="0" max="1.5" x-model.number="fw.risk_multiplier"
+                                                   class="w-20 h-8 px-2 text-center bg-white border border-[#d7d3cb] rounded-lg font-mono font-bold text-[#003d58]">
+                                        </td>
+                                        <td class="py-2 px-3 text-center">
+                                            <input type="checkbox" x-model="fw.risk_escalates_on_stale" class="w-4 h-4 accent-[#003d58]">
+                                        </td>
+                                    </tr>
+                                </template>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
                 <div class="pt-4 border-t border-[#d7d3cb]/70 flex flex-wrap items-center justify-between gap-3">
                     <button type="button" @click="resetSoDefaults()"
                             class="h-9 px-4 rounded-xl border border-[#d7d3cb] bg-white hover:bg-[#fffaea] text-xs font-bold text-[#003d58] transition">
@@ -349,6 +417,10 @@
                     tier_high_min: 55,
                     tier_medium_min: 35,
                     followup_stale_days: 60,
+                    grace_delay_months: 2,
+                    inactive_so_multiplier: 0.50,
+                    healthy_so_max_discount_pct: 30,
+                    follow_result_weights: [],
                     updated_by: 'SYSTEM',
                     updated_at: ''
                 },
@@ -401,6 +473,9 @@
                     this.soConfig.tier_high_min = 55;
                     this.soConfig.tier_medium_min = 35;
                     this.soConfig.followup_stale_days = 60;
+                    this.soConfig.grace_delay_months = 2;
+                    this.soConfig.inactive_so_multiplier = 0.50;
+                    this.soConfig.healthy_so_max_discount_pct = 30;
                 },
 
                 async init() {

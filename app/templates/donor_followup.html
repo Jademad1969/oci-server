@@ -137,6 +137,7 @@
                     <option value="high">🟠 High Only</option>
                     <option value="medium">🟡 Medium Only</option>
                     <option value="low">⚪ Low Only</option>
+                    <option value="healthy">🟢 Healthy Only</option>
                 </select>
 
                 <!-- Sort Toggle -->
@@ -169,13 +170,17 @@
                         Donor Profile & Address Details (Editable)
                     </h2>
                     <div class="flex flex-wrap items-center gap-2">
-                        <span class="px-2.5 py-0.5 rounded-full text-xs font-extrabold font-mono border whitespace-nowrap bg-[#003d58] text-[#f4c772] border-[#003d58]">
-                            Σ Risk Pts: <span x-text="currentDonor.total_delayed_risk_points ?? 0"></span>
-                        </span>
                         <span class="px-2.5 py-0.5 rounded-full text-xs font-extrabold font-mono border whitespace-nowrap"
-                              :class="currentDonor.risk_tier === 'Critical' ? 'bg-rose-100 text-rose-800 border-rose-300' : (currentDonor.risk_tier === 'High' ? 'bg-amber-100 text-amber-900 border-amber-300' : (currentDonor.risk_tier === 'Medium' ? 'bg-yellow-100 text-yellow-800 border-yellow-300' : 'bg-slate-100 text-slate-700 border-slate-300'))">
-                            🎯 Top SO: <span x-text="currentDonor.risk_score ?? 0"></span>/100 (<span x-text="currentDonor.risk_tier || 'Low'"></span>)
+                              :title="'Raw Σ: ' + (currentDonor.raw_delayed_risk_points ?? 0) + ' | Healthy Active SOs: ' + (currentDonor.healthy_active_so_count ?? 0) + ' (-' + (currentDonor.healthy_discount_pct ?? 0) + '%)'"
+                              :class="currentDonor.risk_tier === 'Critical' ? 'bg-rose-100 text-rose-800 border-rose-300' : (currentDonor.risk_tier === 'High' ? 'bg-amber-100 text-amber-900 border-amber-300' : (currentDonor.risk_tier === 'Medium' ? 'bg-yellow-100 text-yellow-800 border-yellow-300' : (currentDonor.risk_tier === 'Healthy' ? 'bg-emerald-100 text-emerald-800 border-emerald-300' : 'bg-slate-100 text-slate-700 border-slate-300')))">
+                            🎯 Donor Risk: <span x-text="currentDonor.total_delayed_risk_points ?? 0"></span> (<span x-text="currentDonor.risk_tier || 'Healthy'"></span>)
                         </span>
+                        <template x-if="(currentDonor.healthy_active_so_count || 0) > 0 && (currentDonor.healthy_discount_pct || 0) > 0 && (currentDonor.raw_delayed_risk_points || 0) > 0">
+                            <span class="px-2 py-0.5 rounded-full text-[11px] font-bold font-mono bg-emerald-50 text-emerald-800 border border-emerald-300 whitespace-nowrap"
+                                  :title="'Donor has ' + currentDonor.healthy_active_so_count + ' healthy active SO(s), reducing total risk by ' + currentDonor.healthy_discount_pct + '%'">
+                                🛡️ <span x-text="currentDonor.healthy_active_so_count"></span> Healthy (-<span x-text="currentDonor.healthy_discount_pct"></span>%)
+                            </span>
+                        </template>
                         <span class="text-[11px] font-semibold text-slate-500">Total SOs: <strong class="font-mono text-blue-800" x-text="currentDonor.items ? currentDonor.items.length : 0"></strong></span>
                         <span :class="Number(currentDonor.status_no) === 1 ? 'bg-emerald-100 text-emerald-800 border-emerald-300' : 'bg-rose-100 text-rose-800 border-rose-300'"
                               class="px-3 py-0.5 rounded-full text-xs font-extrabold border whitespace-nowrap"
@@ -317,8 +322,9 @@
                             <tr @click="selectedSoIndex = sIdx; resetFollowForms()" :class="selectedSoIndex === sIdx ? 'bg-sky-100 ring-2 ring-inset ring-sky-500 font-bold' : 'hover:bg-slate-50'" class="cursor-pointer transition">
                                 <td class="py-2 px-3 text-center">
                                     <span class="px-2 py-0.5 rounded-full text-[11px] font-extrabold font-mono border"
-                                          :class="so.risk_tier === 'Critical' ? 'bg-rose-100 text-rose-800 border-rose-300' : (so.risk_tier === 'High' ? 'bg-amber-100 text-amber-900 border-amber-300' : (so.risk_tier === 'Medium' ? 'bg-yellow-100 text-yellow-800 border-yellow-300' : 'bg-slate-100 text-slate-600 border-slate-300'))">
-                                        <span x-text="so.risk_score ?? 0"></span> · <span x-text="so.risk_tier || 'Low'"></span>
+                                          :title="so.last_followup_result ? ('Last Follow-up (' + (so.last_followup_source || 'SO') + '): ' + so.last_followup_result + ' on ' + (so.last_followup_date || '')) : 'No follow-up logged'"
+                                          :class="so.risk_tier === 'Critical' ? 'bg-rose-100 text-rose-800 border-rose-300' : (so.risk_tier === 'High' ? 'bg-amber-100 text-amber-900 border-amber-300' : (so.risk_tier === 'Medium' ? 'bg-yellow-100 text-yellow-800 border-yellow-300' : (so.risk_tier === 'Healthy' ? 'bg-emerald-100 text-emerald-800 border-emerald-300' : 'bg-slate-100 text-slate-600 border-slate-300')))">
+                                        <span x-text="so.risk_score ?? 0"></span> · <span x-text="so.risk_tier || 'Healthy'"></span>
                                     </span>
                                 </td>
                                 <td class="py-2 px-3 text-center font-mono font-extrabold text-blue-900" x-text="so.so_id"></td>

@@ -3,11 +3,13 @@ Discover Islam Society ERP — Executive Telegram Analytics Bot
 Zero-Hallucination SQL Reports + Branded Executive Slide PNGs + Gemini AI Role-Aware Recommendations
 """
 import asyncio
+import hashlib
 import html
 import io
 import json
 import logging
 import os
+import time
 from datetime import date, datetime
 from typing import Any, Optional
 
@@ -237,12 +239,22 @@ def render_executive_slide(
     return buf.read()
 
 # ==============================================================================
-# 2. GEMINI AI EXECUTIVE INSIGHTS & ROLE-AWARE RECOMMENDATIONS
+# 2. GEMINI AI EXECUTIVE INSIGHTS & ROLE-AWARE RECOMMENDATIONS (WITH 2H CACHE)
 # ==============================================================================
+_AI_CACHE: dict[str, tuple[float, str, str]] = {}
+_AI_CACHE_TTL_SECONDS = 7200  # 2 hours
+
 async def get_gemini_recommendations(role: str, report_title: str, facts: dict[str, Any]) -> tuple[str, str]:
-    """Call Gemini 2.5 Flash grounded strictly in verified SQL facts to generate role-tailored Arabic advice."""
+    """Call Gemini Flash grounded strictly in verified SQL facts with minimal thinking, completeness check, and 2h cache."""
     if not GEMINI_API_KEY:
         return "", "NO_KEY"
+
+    facts_json = json.dumps(facts, ensure_ascii=False, sort_keys=True, default=str)
+    cache_key = hashlib.sha256(f"{role}|{report_title}|{facts_json}".encode("utf-8")).hexdigest()
+    now_ts = time.time()
+    cached = _AI_CACHE.get(cache_key)
+    if cached and (now_ts - cached[0]) < _AI_CACHE_TTL_SECONDS:
+        return cached[1], f"CACHE:{cached[2]}"
 
     role_guidance = {
         "BOARD": "أنت مستشار استراتيجي لعضو مجلس إدارة جمعية اكتشف الإسلام. قدّم قراءة استراتيجية مركزة و2-3 توصيات حوكمة/تنمية موارد عالية المستوى.",
@@ -256,39 +268,55 @@ async def get_gemini_recommendations(role: str, report_title: str, facts: dict[s
     prompt = (
         f"{role_guidance}\n"
         f"القواعد الصارمة:\n"
-        f"- اعتمد حصراً على الأرقام الحقيقية المرفقة أدناه، ولا تخترع أو تخمّن أي رقم غير موجود.\n"
+        f"- اعتمد حصراً على الأرقام والمسميات الحقيقية المرفقة أدناه، ولا تخترع أو تخمّن أي رقم غير موجود.\n"
+        f"- استخدم المسميات الدقيقة كما وردت في البيانات (مثل: الربع الأول، الربع الثاني، إلخ).\n"
         f"- تذكّر أن كشوفات البنوك للاستقطاعات قد تتأخر شهراً إلى شهرين لحين استلامها ومطابقتها.\n"
-        f"- اكتب باللغة العربية الفصحى الواضحة والمختصرة جداً (بحد أقصى 6 أسطر).\n"
+        f"- اكتب باللغة العربية الفصحى الواضحة والمختصرة (5 إلى 7 أسطر مكتملة).\n"
         f"- الصيغة:\n"
         f"🧠 قراءة الذكاء الاصطناعي:\n• (ملاحظة رقمية دقيقة)\n• (ملاحظة ثانية)\n"
         f"💡 التوصيات المقترحة:\n1) ...\n2) ...\n\n"
         f"اسم التقرير: {report_title}\n"
-        f"البيانات الحقيقية المعتمدة (JSON):\n{json.dumps(facts, ensure_ascii=False, default=str)}"
+        f"البيانات الحقيقية المعتمدة (JSON):\n{facts_json}"
     )
 
-    payload = {
-        "contents": [{"role": "user", "parts": [{"text": prompt}]}],
-        "generationConfig": {"temperature": 0.25, "maxOutputTokens": 1800},
-    }
     models_to_try = ["gemini-3-flash-preview", "gemini-flash-latest", "gemini-3.1-flash-lite-preview"]
-    seen = set()
     last_status = "ERR"
     try:
         async with httpx.AsyncClient(timeout=25.0) as client:
             for m in models_to_try:
-                if not m or m in seen:
-                    continue
-                seen.add(m)
                 url = f"https://generativelanguage.googleapis.com/v1beta/models/{m}:generateContent"
+                gen_cfg: dict[str, Any] = {"temperature": 0.2, "maxOutputTokens": 2048}
+                if "gemini-3" in m:
+                    gen_cfg["thinkingConfig"] = {"thinkingLevel": "MINIMAL"}
+                payload = {
+                    "contents": [{"role": "user", "parts": [{"text": prompt}]}],
+                    "generationConfig": gen_cfg,
+                }
                 r = await client.post(
                     url,
                     headers={"x-goog-api-key": GEMINI_API_KEY, "Content-Type": "application/json"},
                     json=payload,
                 )
+                # If a model doesn't support thinkingLevel, retry cleanly without thinkingConfig
+                if r.status_code == 400 and "thinkingConfig" in gen_cfg:
+                    gen_cfg.pop("thinkingConfig", None)
+                    r = await client.post(
+                        url,
+                        headers={"x-goog-api-key": GEMINI_API_KEY, "Content-Type": "application/json"},
+                        json=payload,
+                    )
                 if r.status_code == 200:
                     data = r.json()
-                    txt = data["candidates"][0]["content"]["parts"][0]["text"].strip()
-                    return txt, f"OK:{m}"
+                    cand = (data.get("candidates") or [{}])[0]
+                    finish_reason = cand.get("finishReason", "")
+                    parts = (cand.get("content") or {}).get("parts") or []
+                    txt = "".join(p.get("text", "") for p in parts if not p.get("thought")).strip()
+                    if txt and finish_reason != "MAX_TOKENS":
+                        _AI_CACHE[cache_key] = (now_ts, txt, m)
+                        return txt, f"OK:{m}"
+                    logger.warning("Gemini (%s) incomplete finishReason=%s", m, finish_reason)
+                    last_status = f"INCOMPLETE:{finish_reason}"
+                    continue
                 last_status = f"HTTP_{r.status_code}"
                 logger.warning("Gemini (%s) HTTP %s: %s", m, r.status_code, r.text[:160])
         return "", last_status
@@ -623,7 +651,15 @@ async def run_report(pool: asyncpg.Pool, query_key: str, role: str) -> dict[str,
             ytd_p, ytd_c = sum(s_prev[:3]), sum(s_curr[:3])
 
             lines = [f"• *Q{q}*: {latest_yr}: *{fmt_bhd(s_curr[q-1])}* | {prev_yr}: {fmt_bhd(s_prev[q-1])} ({fmt_pct_delta(s_curr[q-1], s_prev[q-1])})" for q in (1, 2, 3, 4)]
-            facts = {"years": f"{latest_yr} vs {prev_yr}", "q1_q3_change": fmt_pct_delta(ytd_c, ytd_p), "prev": s_prev, "curr": s_curr}
+            q_labels = ["الربع الأول (Q1)", "الربع الثاني (Q2)", "الربع الثالث (Q3)", "الربع الرابع (Q4 - غير مكتمل)"]
+            facts = {
+                "المقارنة": f"استقطاعات {latest_yr} مقابل {prev_yr}",
+                "تغير_الأرباع_المكتملة_Q1_Q3": fmt_pct_delta(ytd_c, ytd_p),
+                "تفصيل_الأرباع": [
+                    {"الربع": q_labels[i], f"عام_{prev_yr}_BHD": round(s_prev[i], 1), f"عام_{latest_yr}_BHD": round(s_curr[i], 1), "نسبة_التغير": fmt_pct_delta(s_curr[i], s_prev[i])}
+                    for i in range(4)
+                ],
+            }
             slide = render_executive_slide(
                 title_ar=f"الاستقطاعات الربع سنوية ({latest_yr} مقابل {prev_yr})",
                 subtitle_ar="مقارنة تحصيل الاستقطاعات الشهرية لكل ربع سنوي (Q1 – Q4)",
@@ -929,7 +965,18 @@ async def run_report(pool: asyncpg.Pool, query_key: str, role: str) -> dict[str,
                 footer_note_ar="بيانات سندات القبض السارية من قاعدة بيانات الجمعية",
             )
             text = f"📆 *التبرعات النقدية الربع سنوية ({latest_yr} مقابل {prev_yr})*\n━━━━━━━━━━━━━━━━━━\n" + "\n".join(lines)
-            return {"title": "التبرعات النقدية الربع سنوية", "text": text, "slide": slide, "facts": {"q1_q3_change": fmt_pct_delta(ytd_c, ytd_p), "prev": s_prev, "curr": s_curr}}
+            q_labels = ["الربع الأول (Q1)", "الربع الثاني (Q2)", "الربع الثالث (Q3)", "الربع الرابع (Q4)"]
+            facts = {
+                "المقارنة": f"التبرعات النقدية {latest_yr} مقابل {prev_yr}",
+                "إجمالي_Q1_Q3_العام_السابق_BHD": round(ytd_p, 1),
+                "إجمالي_Q1_Q3_العام_الحالي_BHD": round(ytd_c, 1),
+                "نسبة_التغير_الإجمالية_Q1_Q3": fmt_pct_delta(ytd_c, ytd_p),
+                "تفصيل_الأرباع": [
+                    {"الربع": q_labels[i], f"عام_{prev_yr}_BHD": round(s_prev[i], 1), f"عام_{latest_yr}_BHD": round(s_curr[i], 1), "نسبة_التغير": fmt_pct_delta(s_curr[i], s_prev[i])}
+                    for i in range(4)
+                ],
+            }
+            return {"title": "التبرعات النقدية الربع سنوية", "text": text, "slide": slide, "facts": facts}
 
         # -------------------- 14. CASH: BY CHARITY BAND --------------------
         if query_key == "cash_by_band":

@@ -1208,7 +1208,7 @@ async def handle_update(pool: asyncpg.Pool, client: httpx.AsyncClient, upd: dict
                 "chat_id": chat_id,
                 "parse_mode": "HTML",
                 "text": msg_html,
-                "reply_markup": {"inline_keyboard": [[{"text": "🏠 القائمة الرئيسية", "callback_data": "menu:home"}]]},
+                "reply_markup": {"inline_keyboard": [[{"text": "🏠 القائمة الرئيسية", "callback_data": "newmenu:home"}]]},
             })
             return
 
@@ -1224,7 +1224,7 @@ async def handle_update(pool: asyncpg.Pool, client: httpx.AsyncClient, upd: dict
                 [{"text": f"{'🚫 إيقاف' if r['is_active'] else '✅ تفعيل'}: {r['display_name']} ({r['role_code']})", "callback_data": f"toguser:{r['chat_id']}"}]
                 for r in urows if int(r["chat_id"]) != chat_id
             ]
-            kb_rows.append([{"text": "🏠 القائمة الرئيسية", "callback_data": "menu:home"}])
+            kb_rows.append([{"text": "🏠 القائمة الرئيسية", "callback_data": "newmenu:home"}])
             await tg_call(client, "sendMessage", {
                 "chat_id": chat_id,
                 "parse_mode": "HTML",
@@ -1352,6 +1352,29 @@ async def handle_update(pool: asyncpg.Pool, client: httpx.AsyncClient, upd: dict
                 })
             return
 
+        if data == "newmenu:home":
+            await tg_call(client, "sendMessage", {
+                "chat_id": chat_id,
+                "parse_mode": "Markdown",
+                "text": f"🏛️ *القائمة الرئيسية* — `{ROLE_LABELS.get(role, role)}`\nاختر القسم المطلوب:",
+                "reply_markup": build_main_menu(role),
+            })
+            return
+
+        if data.startswith("newmenu:"):
+            sec = data.split(":", 1)[1]
+            if sec not in ROLE_SECTIONS.get(role, []):
+                await tg_call(client, "sendMessage", {"chat_id": chat_id, "text": "🚫 عذراً، هذا القسم خارج نطاق صلاحيتك الحالية."})
+                return
+            title_txt, kb = build_submenu(sec)
+            await tg_call(client, "sendMessage", {
+                "chat_id": chat_id,
+                "parse_mode": "Markdown",
+                "text": title_txt,
+                "reply_markup": kb,
+            })
+            return
+
         if data == "menu:home":
             await tg_call(client, "editMessageText", {
                 "chat_id": chat_id,
@@ -1413,7 +1436,7 @@ async def handle_update(pool: asyncpg.Pool, client: httpx.AsyncClient, upd: dict
                 if ai_text:
                     full_text += f"\n\n━━━━━━━━━━━━━━━━━━\n{ai_text}"
                 nav_kb = {"inline_keyboard": [
-                    [{"text": "🔙 الرجوع للقائمة الفرعية", "callback_data": f"menu:{sec}"}, {"text": "🏠 الرئيسية", "callback_data": "menu:home"}],
+                    [{"text": "🔙 الرجوع للقائمة الفرعية", "callback_data": f"newmenu:{sec}"}, {"text": "🏠 الرئيسية", "callback_data": "newmenu:home"}],
                 ]}
                 await tg_call(client, "sendMessage", {
                     "chat_id": chat_id,

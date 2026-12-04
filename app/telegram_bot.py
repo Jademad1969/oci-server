@@ -107,6 +107,20 @@ def fmt_pct_delta(curr: float, prev: float) -> str:
 def month_ar(d: date) -> str:
     return f"{AR_MONTHS.get(d.month, d.month)} {d.year}"
 
+def next_month_start(d: date) -> date:
+    return date(d.year + 1, 1, 1) if d.month == 12 else date(d.year, d.month + 1, 1)
+
+def sanitize_ai_markdown(text: str) -> str:
+    """Normalize Gemini Markdown so Telegram legacy Markdown parser doesn't fail on ** or stray _."""
+    if not text:
+        return ""
+    # Convert GitHub-style **bold** to Telegram *bold* and escape underscores
+    out = text.replace("**", "*").replace("_", "\\_")
+    # If an odd number of * remains, strip stray * to prevent Telegram entity parse errors
+    if out.count("*") % 2 != 0:
+        out = out.replace("*", "")
+    return out
+
 # ==============================================================================
 # 1. BRANDED EXECUTIVE SLIDE + CHART PNG GENERATOR
 # ==============================================================================
@@ -454,9 +468,9 @@ async def run_report(pool: asyncpg.Pool, query_key: str, role: str) -> dict[str,
                 FROM vouch_mstr
                 WHERE COALESCE(receipt_status, 1) <> 0
                   AND EXTRACT(YEAR FROM trans_date) IN ($1, $2)
-                  AND trans_date <= $3
+                  AND trans_date < $3
                 GROUP BY 1, 2
-            """, prev_yr, latest_yr, date(latest_so_m.year, latest_so_m.month, 28))
+            """, prev_yr, latest_yr, next_month_start(latest_so_m))
 
             totals = {(y, q): 0.0 for y in (prev_yr, latest_yr) for q in (1, 2, 3, 4)}
             for r in so_q:
@@ -474,7 +488,7 @@ async def run_report(pool: asyncpg.Pool, query_key: str, role: str) -> dict[str,
             for idx, q in enumerate((1, 2, 3, 4)):
                 p_v, c_v = s_prev[idx], s_curr[idx]
                 delta = fmt_pct_delta(c_v, p_v)
-                note = " *(جزئي حتى أكتوبر)*" if q == 4 and latest_so_m.month < 12 else ""
+                note = f" *(جزئي حتى {AR_MONTHS.get(latest_so_m.month, latest_so_m.month)})*" if q == 4 and latest_so_m.month < 12 else ""
                 lines.append(f"• *Q{q}*: {latest_yr}: *{fmt_bhd(c_v)}* | {prev_yr}: {fmt_bhd(p_v)} ({delta}){note}")
                 q_facts.append({"quarter": f"Q{q}", str(prev_yr): round(p_v, 1), str(latest_yr): round(c_v, 1), "change": delta})
 
@@ -518,9 +532,9 @@ async def run_report(pool: asyncpg.Pool, query_key: str, role: str) -> dict[str,
             """, yrs, latest_so_m)
             cash_y = await conn.fetch("""
                 SELECT EXTRACT(YEAR FROM trans_date)::int AS yr, COALESCE(SUM(trans_val), 0) AS amt
-                FROM vouch_mstr WHERE COALESCE(receipt_status, 1) <> 0 AND EXTRACT(YEAR FROM trans_date) = ANY($1::int[]) AND trans_date <= $2
+                FROM vouch_mstr WHERE COALESCE(receipt_status, 1) <> 0 AND EXTRACT(YEAR FROM trans_date) = ANY($1::int[]) AND trans_date < $2
                 GROUP BY 1
-            """, yrs, date(latest_so_m.year, latest_so_m.month, 28))
+            """, yrs, next_month_start(latest_so_m))
 
             so_map = {r["yr"]: float(r["amt"]) for r in so_y}
             c_map = {r["yr"]: float(r["amt"]) for r in cash_y}
@@ -535,7 +549,7 @@ async def run_report(pool: asyncpg.Pool, query_key: str, role: str) -> dict[str,
                 title_ar=f"مقارنة الأداء السنوي — آخر 5 سنوات ({yrs[0]}–{yrs[-1]})",
                 subtitle_ar="الاستقطاعات الشهرية مقابل التبرعات النقدية لكل سنة",
                 kpis=[
-                    (f"إجمالي {latest_yr} (حتى أكتوبر)", fmt_bhd(tots[-1]), GOLD_LIGHT),
+                    (f"إجمالي {latest_yr} (حتى {AR_MONTHS.get(latest_so_m.month, latest_so_m.month)})", fmt_bhd(tots[-1]), GOLD_LIGHT),
                     (f"إجمالي {prev_yr} (كامل)", fmt_bhd(tots[-2]), SKY),
                     ("أعلى سنة في 5 سنوات", str(best_yr), EMERALD),
                     ("إجمالي 5 سنوات", fmt_bhd(sum(tots)), GOLD),
@@ -872,13 +886,14 @@ async def run_report(pool: asyncpg.Pool, query_key: str, role: str) -> dict[str,
         # -------------------- 11. RISK: FOLLOW-UP ACTIVITY --------------------
         if query_key == "risk_followup_activity":
             s = await conn.fetchrow("""
-                SELECT (SELECT COUNT(*) FROM donor_followup WHERE follow_date >= CURRENT_DATE - INTERVAL '30 days') AS df_30d,
-                       (SELECT COUNT(*) FROM donor_item_followup WHERE follow_date >= CURRENT_DATE - INTERVAL '30 days') AS dif_30d,
+                SELECT (SELECT COUNT(*) FROM donor_followup WHERE call_date >= CURRENT_DATE - INTERVAL '30 days') AS df_30d,
+                       (SELECT COUNT(*) FROM donor_item_followup WHERE call_date >= CURRENT_DATE - INTERVAL '30 days') AS dif_30d,
                        (SELECT COUNT(*) FROM donor_followup WHERE next_followup_date >= CURRENT_DATE) AS due_df,
                        (SELECT COUNT(*) FROM donor_item_followup WHERE next_followup_date >= CURRENT_DATE) AS due_dif,
-                       (SELECT COUNT(*) FROM cash_donor_followup WHERE follow_date >= CURRENT_DATE - INTERVAL '30 days') AS cf_30d
+                       (SELECT COUNT(*) FROM cash_donor_followup WHERE call_date >= CURRENT_DATE - INTERVAL '30 days') AS cf_30d,
+                       (SELECT COUNT(*) FROM cash_donor_followup WHERE next_followup_date >= CURRENT_DATE) AS due_cf
             """)
-            vals = [int(s["df_30d"]), int(s["dif_30d"]), int(s["cf_30d"]), int(s["due_df"]) + int(s["due_dif"])]
+            vals = [int(s["df_30d"]), int(s["dif_30d"]), int(s["cf_30d"]), int(s["due_df"]) + int(s["due_dif"]) + int(s["due_cf"])]
             slide = render_executive_slide(
                 title_ar="نشاط فريق المتابعة ومواعيد التذكير القادمة",
                 subtitle_ar="إحصائية المتابعات المسجلة خلال آخر 30 يوماً والمواعيد المجدولة",
@@ -1434,7 +1449,7 @@ async def handle_update(pool: asyncpg.Pool, client: httpx.AsyncClient, upd: dict
                 # 2. Send Verified Numbers + Gemini Role-Aware Recommendations + Back Buttons
                 full_text = res["text"]
                 if ai_text:
-                    full_text += f"\n\n━━━━━━━━━━━━━━━━━━\n{ai_text}"
+                    full_text += f"\n\n━━━━━━━━━━━━━━━━━━\n{sanitize_ai_markdown(ai_text)}"
                 nav_kb = {"inline_keyboard": [
                     [{"text": "🔙 الرجوع للقائمة الفرعية", "callback_data": f"newmenu:{sec}"}, {"text": "🏠 الرئيسية", "callback_data": "newmenu:home"}],
                 ]}
@@ -1445,15 +1460,20 @@ async def handle_update(pool: asyncpg.Pool, client: httpx.AsyncClient, upd: dict
                     "reply_markup": nav_kb,
                 })
 
-                # 3. Audit Log with exact Gemini token usage
-                async with pool.acquire() as conn:
-                    await conn.execute("""
-                        INSERT INTO sys_ai_audit_log (
-                            chat_id, display_name, role_used, query_key, summary_text, ai_model, ai_status,
-                            prompt_tokens, output_tokens, thinking_tokens, total_tokens
-                        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
-                    """, chat_id, user_rec["display_name"], role, qkey, res["title"], GEMINI_MODEL, ai_status,
-                        ai_usage["prompt"], ai_usage["output"], ai_usage["thinking"], ai_usage["total"])
+                # 3. Audit Log with exact Gemini token usage (isolated so logging never shows a false error after delivery)
+                try:
+                    actual_model = ai_status.split(":", 1)[1] if ":" in str(ai_status) else GEMINI_MODEL
+                    async with pool.acquire() as conn:
+                        await conn.execute("""
+                            INSERT INTO sys_ai_audit_log (
+                                chat_id, display_name, role_used, query_key, summary_text, ai_model, ai_status,
+                                prompt_tokens, output_tokens, thinking_tokens, total_tokens
+                            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+                        """, chat_id, (user_rec["display_name"] or "")[:100], role[:30], qkey[:80], res["title"],
+                            actual_model[:60], str(ai_status)[:80],
+                            ai_usage["prompt"], ai_usage["output"], ai_usage["thinking"], ai_usage["total"])
+                except Exception as log_ex:
+                    logger.warning("Audit log insert failed for %s: %s", qkey, log_ex)
             except Exception as ex:
                 if wait_msg_id:
                     await tg_call(client, "deleteMessage", {"chat_id": chat_id, "message_id": wait_msg_id})

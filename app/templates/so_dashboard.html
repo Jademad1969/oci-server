@@ -72,7 +72,7 @@
                     </div>
 
                     <button id="btn-refresh-dash" type="button"
-                            class="h-9 px-4 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold shadow transition flex items-center gap-1.5">
+                            class="h-9 px-4 rounded-lg bg-[#d29535] hover:bg-[#be8225] text-[#002333] text-xs font-extrabold shadow-xs transition flex items-center gap-1.5">
                         <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
                         </svg>
@@ -92,7 +92,7 @@
         </div>
 
         <!-- 2. Top Executive KPI Strip (6 Decision Cards) -->
-        <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-6 gap-4">
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6 gap-4">
 
             <!-- KPI 1: Active SO Monthly Portfolio -->
             <div class="bg-white rounded-xl p-4 border border-slate-200 shadow-2xs flex flex-col justify-between">
@@ -234,9 +234,9 @@
             <!-- Chart 2: Delinquency Aging & Risk Funnel across Active SOs (4 Cols) -->
             <div class="lg:col-span-4 bg-white rounded-xl border border-slate-200 shadow-2xs p-4 flex flex-col justify-between">
                 <div class="pb-3 border-b border-slate-100">
-                    <div class="flex items-center justify-between">
+                    <div class="flex items-center justify-between gap-2">
                         <h2 class="text-sm font-bold text-slate-900">Active SO Delinquency Risk Funnel</h2>
-                        <span class="text-[10px] font-mono bg-slate-100 text-slate-600 px-2 py-0.5 rounded">Grace: 2m | Max: 6m</span>
+                        <span class="text-[10px] font-mono bg-slate-100 text-slate-700 px-2 py-0.5 rounded whitespace-nowrap shrink-0">Grace: 2m | Max: 6m</span>
                     </div>
                     <p class="text-[11px] text-slate-500 mt-0.5">
                         Distribution of active Standing Orders by payment delay months & monthly BHD exposure
@@ -273,22 +273,22 @@
             <!-- Chart 4: Charity Funds Portfolio Distribution (5 Cols) -->
             <div class="lg:col-span-5 bg-white rounded-xl border border-slate-200 shadow-2xs p-4 flex flex-col justify-between">
                 <div class="pb-3 border-b border-slate-100">
-                    <h2 class="text-sm font-bold text-slate-900">Charity Funds Portfolio Breakdown (`lkp_charity_items`)</h2>
-                    <p class="text-[11px] text-slate-500">Active monthly commitment share & YTD collected BHD by donation purpose</p>
+                    <h2 class="text-sm font-bold text-slate-900">Charity Funds Portfolio Breakdown</h2>
+                    <p class="text-[11px] text-slate-500">Active monthly commitment share &amp; YTD collected BHD by donation purpose</p>
                 </div>
 
                 <div class="grid grid-cols-1 sm:grid-cols-12 gap-3 items-center my-2">
-                    <div class="sm:col-span-5 relative h-[180px]">
+                    <div class="sm:col-span-4 relative h-[175px]">
                         <canvas id="chart-funds-doughnut"></canvas>
                     </div>
-                    <div class="sm:col-span-7 overflow-x-auto">
+                    <div class="sm:col-span-8 overflow-x-auto">
                         <table class="w-full text-left text-[11px]">
                             <thead>
                                 <tr class="border-b border-slate-200 text-slate-500 uppercase text-[10px]">
-                                    <th class="py-1.5">Fund</th>
-                                    <th class="py-1.5 text-right">SOs</th>
-                                    <th class="py-1.5 text-right">Monthly BHD</th>
-                                    <th class="py-1.5 text-right">YTD Collected</th>
+                                    <th class="py-1.5 pr-2">Fund</th>
+                                    <th class="py-1.5 px-1.5 text-right">SOs</th>
+                                    <th class="py-1.5 px-1.5 text-right">Monthly</th>
+                                    <th class="py-1.5 pl-1.5 text-right">YTD BHD</th>
                                 </tr>
                             </thead>
                             <tbody id="tbl-charity-funds" class="divide-y divide-slate-100"></tbody>

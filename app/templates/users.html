@@ -14,12 +14,12 @@
 
     <div class="p-6 max-w-6xl mx-auto w-full space-y-5">
         <!-- Top Header -->
-        <div class="flex flex-wrap items-center justify-between gap-3 bg-white p-4 rounded-xl border border-slate-200 shadow-2xs">
+        <div class="flex flex-wrap items-center justify-between gap-3 bg-white p-4 rounded-xl border border-[#d7d3cb] shadow-2xs">
             <div>
-                <h1 class="text-base font-bold text-slate-900">Users & Hierarchical Page Permissions</h1>
+                <h1 class="text-base sm:text-lg font-extrabold tracking-tight text-[#003d58]">Users &amp; Hierarchical Page Permissions</h1>
                 <p class="text-xs text-slate-500">Select a user on the left (Master) and configure module/page privileges on the right (Detail)</p>
             </div>
-            <button @click="openCreateModal()" class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg text-xs font-semibold shadow-2xs transition">
+            <button @click="openCreateModal()" class="bg-[#003d58] hover:bg-[#004f72] text-white px-4 py-2 rounded-xl text-xs font-bold shadow-2xs transition">
                 + Add New User
             </button>
         </div>
@@ -37,7 +37,7 @@
                 <div class="divide-y divide-slate-200">
                     <template x-for="u in users" :key="u.user_id">
                         <button type="button" @click="selectUser(u)"
-                                :class="selectedUser && selectedUser.user_id === u.user_id ? 'bg-blue-50/90 border-l-4 border-l-blue-600' : 'hover:bg-slate-50 border-l-4 border-l-transparent'"
+                                :class="selectedUser && selectedUser.user_id === u.user_id ? 'bg-[#fffaea] border-l-4 border-l-[#d29535]' : 'hover:bg-slate-50 border-l-4 border-l-transparent'"
                                 class="w-full text-left p-3.5 transition flex items-center justify-between gap-2">
                             <div class="min-w-0">
                                 <div class="font-mono font-bold text-xs text-slate-900 truncate" x-text="u.username"></div>

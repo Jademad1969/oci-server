@@ -42,9 +42,10 @@
         <main class="p-5 flex-1 grid grid-cols-1 lg:grid-cols-12 gap-5 max-w-[1650px] w-full mx-auto items-start">
             <!-- Left Pane: Categorized Catalog (3 Columns) -->
             <aside class="lg:col-span-3 bg-white rounded-2xl border border-[#d7d3cb] shadow-2xs overflow-hidden lg:sticky lg:top-4">
-                <div class="p-3 bg-[#faf8f2] border-b border-[#d7d3cb]">
-                    <input type="text" x-model="catalogSearch" placeholder="🔍 Quick jump to table..."
-                           class="w-full h-9 px-3 rounded-lg border border-slate-300 bg-white text-xs">
+                <div class="p-3 bg-[#faf8f2] border-b border-[#d7d3cb] relative">
+                    <svg class="w-3.5 h-3.5 text-slate-400 absolute left-5 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+                    <input type="text" x-model="catalogSearch" placeholder="Quick jump to table..."
+                           class="w-full h-9 pl-8 pr-3 rounded-lg border border-slate-300 bg-white text-xs">
                 </div>
                 <div class="p-2.5 space-y-3 max-h-[75vh] overflow-y-auto">
                     <template x-for="grp in groups" :key="grp.key">

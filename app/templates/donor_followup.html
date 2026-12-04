@@ -9,9 +9,6 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Cairo:wght@500;600;700&display=swap" rel="stylesheet">
     <style>
         body { font-family: 'Inter', 'Cairo', sans-serif; }
-        ::-webkit-scrollbar { width: 6px; height: 6px; }
-        ::-webkit-scrollbar-track { background: #f1f5f9; }
-        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 3px; }
         .ar-text { direction: rtl; text-align: right; font-family: 'Cairo', sans-serif; }
     </style>
 </head>
@@ -19,33 +16,33 @@
     {% include 'sidebar.html' %}
 
     <!-- 1. Top Module Header -->
-    <header class="bg-slate-900 text-white shadow-md border-b border-slate-700 sticky top-0 z-30">
-        <div class="max-w-[1600px] mx-auto px-4 h-13 py-2.5 flex items-center justify-between">
+    <header class="bg-slate-900 text-white shadow-sm border-b border-[#d29535]/35">
+        <div class="max-w-[1600px] mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
             <div class="flex items-center gap-3">
-                <div class="bg-rose-600 text-white font-bold px-2.5 py-1 rounded text-xs tracking-wider">
+                <div class="bg-[#d29535] text-[#002333] font-extrabold px-2.5 py-1 rounded-md text-[11px] tracking-wider shrink-0">
                     SO FOLLOW-UP
                 </div>
                 <div>
-                    <h1 class="font-bold text-sm text-slate-100">
-                        Delayed Standing Orders & Donor Follow-up (DONOR_FOLLOWUP)
+                    <h1 class="font-bold text-sm sm:text-base text-white leading-snug">
+                        Delayed Standing Orders &amp; Donor Follow-up
                     </h1>
-                    <p class="text-[11px] text-slate-400">Track delayed payments, update contact addresses, and log donor/SO follow-up calls</p>
+                    <p class="text-[11px] text-[#c6dce8]">Track delayed payments, update contact addresses, and log donor &amp; SO follow-up calls</p>
                 </div>
             </div>
 
             <div class="flex items-center gap-3 text-xs">
-                <div class="bg-slate-800 px-3 py-1 rounded border border-slate-700 flex items-center gap-2">
+                <div class="bg-slate-800 px-3 py-1 rounded-lg border border-white/10 flex items-center gap-2">
                     <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
-                    <span class="text-slate-400">AGENT:</span>
-                    <span class="font-bold text-emerald-400 font-mono" x-text="currentUser"></span>
+                    <span class="text-slate-300">AGENT:</span>
+                    <span class="font-bold text-emerald-300 font-mono" x-text="currentUser"></span>
                 </div>
             </div>
         </div>
     </header>
 
     <!-- 2. Filter, Search, Navigation & CSV Export Bar -->
-    <div class="bg-white border-b border-slate-200 shadow-xs sticky top-12 z-20">
-        <div class="max-w-[1600px] mx-auto px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
+    <div class="bg-white border-b border-slate-200 shadow-xs sticky top-0 z-20">
+        <div class="max-w-[1600px] mx-auto px-4 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
 
             <div class="flex items-center bg-slate-100 p-1 rounded-lg border border-slate-200 text-xs font-bold">
                 <button @click="setFilter('DELAYED')"
@@ -65,30 +62,39 @@
                 </button>
             </div>
 
-            <div class="flex-1 max-w-md relative">
+            <div class="flex-1 min-w-[220px] max-w-md relative">
                 <input type="text" x-model="searchQuery" @input.debounce.250ms="handleSearch()"
-                       placeholder="Search by Donor No, Name, CPR, or Mobile Phone..."
-                       class="w-full h-9 bg-slate-50 border border-slate-300 focus:border-blue-600 rounded-lg pl-9 pr-3 text-xs">
-                <svg class="w-4 h-4 text-slate-400 absolute left-3 top-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                       placeholder="Search Donor No, Name, CPR, or Mobile..."
+                       class="w-full h-9 bg-slate-50 border border-slate-300 focus:bg-white rounded-lg pl-9 pr-3 text-xs">
+                <svg class="w-4 h-4 text-slate-400 absolute left-3 top-2.5 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
                 </svg>
             </div>
 
             <div class="flex items-center gap-2.5">
-                <div class="dis-pager">
-                    <button type="button" @click="firstDonor()" class="dis-pager-btn" title="First Record">
+                <button type="button" @click="openBrowseDrawer()"
+                        class="h-9 px-3.5 rounded-xl bg-[#003d58] hover:bg-[#004f72] text-white text-xs font-bold shadow-xs transition inline-flex items-center gap-2 whitespace-nowrap">
+                    <svg class="w-4 h-4 text-[#d29535]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h10"/>
+                    </svg>
+                    <span>Browse Donors</span>
+                    <span class="px-1.5 py-0.2 rounded-full bg-[#d29535] text-[#002435] font-mono text-[10px] font-extrabold" x-text="donorNos.length"></span>
+                </button>
+
+                <div class="dis-pager" :class="navLoading ? 'opacity-60' : ''">
+                    <button type="button" @click="firstDonor()" :disabled="navLoading || currentIndex <= 0" class="dis-pager-btn" title="First Record">
                         <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M11 19l-7-7 7-7m8 14l-7-7 7-7"/></svg>
                     </button>
-                    <button type="button" @click="prevDonor()" class="dis-pager-btn" title="Previous Record">
+                    <button type="button" @click="prevDonor()" :disabled="navLoading || currentIndex <= 0" class="dis-pager-btn" title="Previous Record">
                         <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M15 19l-7-7 7-7"/></svg>
                     </button>
                     <span class="dis-pager-info">
                         <span x-text="donorNos.length ? currentIndex + 1 : 0"></span> / <span x-text="donorNos.length"></span>
                     </span>
-                    <button type="button" @click="nextDonor()" class="dis-pager-btn" title="Next Record">
+                    <button type="button" @click="nextDonor()" :disabled="navLoading || currentIndex >= donorNos.length - 1" class="dis-pager-btn" title="Next Record">
                         <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M9 5l7 7-7 7"/></svg>
                     </button>
-                    <button type="button" @click="lastDonor()" class="dis-pager-btn" title="Last Record">
+                    <button type="button" @click="lastDonor()" :disabled="navLoading || currentIndex >= donorNos.length - 1" class="dis-pager-btn" title="Last Record">
                         <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M13 5l7 7-7 7M5 5l7 7-7 7"/></svg>
                     </button>
                 </div>
@@ -110,10 +116,12 @@
                     Loyalty <strong x-text="riskConfig.weight_loyalty"></strong>% ·
                     Follow-up <strong x-text="riskConfig.weight_followup"></strong>%
                 </span>
+                {% if request.state.user and request.state.user.page_permissions and request.state.user.page_permissions.get('system_settings', 'none') != 'none' %}
                 <a href="/settings?tab=so_risk_rule"
                    class="ml-1 px-2 py-0.5 rounded bg-[#003d58] hover:bg-[#005175] text-white font-bold text-[10px] transition">
                     ⚙ Edit Rule
                 </a>
+                {% endif %}
             </div>
             <div class="flex flex-wrap items-center gap-2.5">
                 <!-- Radio Button: Active Only vs Include Inactive -->
@@ -169,26 +177,31 @@
                         <span class="w-2 h-2 rounded-full bg-blue-600"></span>
                         Donor Profile & Address Details (Editable)
                     </h2>
-                    <div class="flex flex-wrap items-center gap-2">
-                        <span class="px-2.5 py-0.5 rounded-full text-xs font-extrabold font-mono border whitespace-nowrap"
+                    <div class="flex flex-wrap items-center gap-1.5">
+                        <span class="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold font-mono border whitespace-nowrap inline-flex items-center gap-1"
                               :title="'Raw Σ: ' + (currentDonor.raw_delayed_risk_points ?? 0) + ' | Healthy Active SOs: ' + (currentDonor.healthy_active_so_count ?? 0) + ' (-' + (currentDonor.healthy_discount_pct ?? 0) + '%)'"
                               :class="currentDonor.risk_tier === 'Critical' ? 'bg-rose-100 text-rose-800 border-rose-300' : (currentDonor.risk_tier === 'High' ? 'bg-amber-100 text-amber-900 border-amber-300' : (currentDonor.risk_tier === 'Medium' ? 'bg-yellow-100 text-yellow-800 border-yellow-300' : (currentDonor.risk_tier === 'Healthy' ? 'bg-emerald-100 text-emerald-800 border-emerald-300' : 'bg-slate-100 text-slate-700 border-slate-300')))">
-                            🎯 Donor Risk: <span x-text="currentDonor.total_delayed_risk_points ?? 0"></span> (<span x-text="currentDonor.risk_tier || 'Healthy'"></span>)
+                            <span>Donor Risk:</span>
+                            <span x-text="currentDonor.total_delayed_risk_points ?? 0"></span>
+                            <span x-text="'(' + (currentDonor.risk_tier || 'Healthy') + ')'"></span>
                         </span>
                         <template x-if="(currentDonor.healthy_active_so_count || 0) > 0 && (currentDonor.healthy_discount_pct || 0) > 0 && (currentDonor.raw_delayed_risk_points || 0) > 0">
-                            <span class="px-2 py-0.5 rounded-full text-[11px] font-bold font-mono bg-emerald-50 text-emerald-800 border border-emerald-300 whitespace-nowrap"
+                            <span class="px-2 py-0.5 rounded-full text-[11px] font-bold font-mono bg-emerald-50 text-emerald-800 border border-emerald-300 whitespace-nowrap inline-flex items-center gap-1"
                                   :title="'Donor has ' + currentDonor.healthy_active_so_count + ' healthy active SO(s), reducing total risk by ' + currentDonor.healthy_discount_pct + '%'">
-                                🛡️ <span x-text="currentDonor.healthy_active_so_count"></span> Healthy (-<span x-text="currentDonor.healthy_discount_pct"></span>%)
+                                <span x-text="currentDonor.healthy_active_so_count"></span>
+                                <span>Healthy</span>
+                                <span x-text="'(-' + currentDonor.healthy_discount_pct + '%)'"></span>
                             </span>
                         </template>
-                        <span class="text-[11px] font-semibold text-slate-500">Total SOs: <strong class="font-mono text-blue-800" x-text="currentDonor.items ? currentDonor.items.length : 0"></strong></span>
+                        <span class="text-[11px] font-semibold text-slate-600 whitespace-nowrap">Total SOs: <strong class="font-mono text-[#003d58]" x-text="currentDonor.items ? currentDonor.items.length : 0"></strong></span>
                         <span :class="Number(currentDonor.status_no) === 1 ? 'bg-emerald-100 text-emerald-800 border-emerald-300' : 'bg-rose-100 text-rose-800 border-rose-300'"
-                              class="px-3 py-0.5 rounded-full text-xs font-extrabold border whitespace-nowrap"
+                              class="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold border whitespace-nowrap"
                               x-text="Number(currentDonor.status_no) === 1 ? 'Active' : 'Inactive'"></span>
                         <a :href="'/messages?compose=1&type=directive&entity_type=so&entity_id=' + currentDonor.donor_no + '&return_to=' + encodeURIComponent('/followup?donor_no=' + currentDonor.donor_no)"
                            title="Send Management Directive for this Standing Order Donor"
-                           class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[#003d58] hover:bg-[#d29535] hover:text-[#002333] text-white transition whitespace-nowrap">
-                            📩 Directive
+                           class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[#003d58] hover:bg-[#004f72] text-white transition whitespace-nowrap">
+                            <svg class="w-3 h-3 text-[#e3b058]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"/></svg>
+                            Directive
                         </a>
                     </div>
                 </div>
@@ -271,12 +284,14 @@
 
                 <div class="flex flex-wrap items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2">
                     <button @click="saveDonorContact()"
-                            class="h-8 bg-blue-700 hover:bg-blue-800 text-white px-4 rounded-lg text-xs font-bold shadow-xs transition flex items-center gap-1.5 whitespace-nowrap">
-                        <span>💾 Save Contact & Address</span>
+                            class="h-8 bg-[#003d58] hover:bg-[#004f72] text-white px-4 rounded-lg text-xs font-bold shadow-xs transition inline-flex items-center gap-1.5 whitespace-nowrap">
+                        <svg class="w-3.5 h-3.5 text-[#e3b058]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
+                        <span>Save Contact &amp; Address</span>
                     </button>
 
                     <button @click="openWhatsApp()"
-                            class="h-8 bg-emerald-600 hover:bg-emerald-700 text-white px-3.5 rounded-lg text-xs font-bold shadow-xs transition flex items-center gap-1.5 whitespace-nowrap">
+                            class="h-8 bg-emerald-600 hover:bg-emerald-700 text-white px-3.5 rounded-lg text-xs font-bold shadow-xs transition inline-flex items-center gap-1.5 whitespace-nowrap">
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"/></svg>
                         <span>Send WhatsApp (+973)</span>
                     </button>
                 </div>
@@ -290,8 +305,9 @@
                     <span class="w-2 h-2 rounded-full bg-blue-600"></span>
                     Donor Standing Orders & Delay Status
                 </h2>
-                <span class="text-[11px] font-bold text-blue-700 bg-blue-50 px-2.5 py-0.5 rounded border border-blue-200">
-                    💡 Click any Standing Order row below to view or log its specific follow-ups
+                <span class="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#003d58] bg-[#fffaea] px-2.5 py-0.5 rounded-md border border-[#d29535]/40">
+                    <svg class="w-3.5 h-3.5 text-[#d29535] shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                    Click any Standing Order row below to view or log its follow-ups
                 </span>
             </div>
 
@@ -398,7 +414,7 @@
                                                   x-text="f.call_by"></span>
                                         </td>
                                         <td class="py-2 px-3 text-center">
-                                            <span :class="f.contact_method === 1 ? 'bg-blue-50 text-blue-800 border-blue-200' : (f.contact_method === 2 ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : 'bg-purple-50 text-purple-800 border-purple-200')"
+                                            <span :class="f.contact_method === 1 ? 'bg-blue-50 text-blue-800 border-blue-200' : (f.contact_method === 4 ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : (f.contact_method === 2 ? 'bg-amber-50 text-amber-800 border-amber-200' : 'bg-purple-50 text-purple-800 border-purple-200'))"
                                                   class="inline-block whitespace-nowrap px-2.5 py-0.5 rounded text-[11px] font-bold border"
                                                   x-text="f.contact_method_nm"></span>
                                         </td>
@@ -419,38 +435,37 @@
 
                 <!-- New Donor Follow-up Entry Form -->
                 <div class="bg-slate-50 p-3.5 rounded-xl border border-slate-200">
-                    <div class="text-xs font-extrabold text-slate-800 mb-2.5 border-b border-slate-200 pb-1.5">
-                        Log New Donor Follow-up (Immutable audit record once saved):
+                    <div class="flex items-center justify-between text-xs font-extrabold text-slate-800 mb-2.5 border-b border-slate-200 pb-1.5">
+                        <span>Log New Donor Follow-up (All fields required except Notes):</span>
+                        <span class="text-[11px] font-mono bg-white px-2 py-0.5 rounded border border-slate-200 text-blue-900" x-text="'By: ' + currentUser"></span>
                     </div>
 
-                    <div class="grid grid-cols-2 sm:grid-cols-12 gap-2.5 items-end text-xs mb-2.5">
-                        <div class="sm:col-span-2">
-                            <label class="block text-[11px] font-bold text-slate-700 mb-1">Agent (By)</label>
-                            <input type="text" :value="currentUser" readonly
-                                   class="w-full h-9 bg-slate-200/80 border border-slate-300 text-blue-900 rounded-lg px-2.5 font-mono font-extrabold text-center cursor-not-allowed">
-                        </div>
+                    <!-- Row 1: Method -> Delay Reason -> Call Result -->
+                    <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end text-xs mb-2.5">
                         <div class="sm:col-span-3">
-                            <label class="block text-[11px] font-bold text-slate-700 mb-1">Call Date</label>
-                            <input type="date" x-model="newFollow.call_date"
-                                   class="w-full h-9 bg-white border border-slate-300 focus:border-blue-600 rounded-lg px-2.5 font-mono font-semibold">
-                        </div>
-                        <div class="sm:col-span-2">
-                            <label class="block text-[11px] font-bold text-slate-700 mb-1">Time</label>
-                            <input type="text" x-model="newFollow.call_time" placeholder="11:00"
-                                   class="w-full h-9 bg-white border border-slate-300 focus:border-blue-600 rounded-lg px-2.5 font-mono font-semibold text-center">
-                        </div>
-                        <div class="sm:col-span-2">
-                            <label class="block text-[11px] font-bold text-blue-800 mb-1">Method</label>
-                            <select x-model.number="newFollow.contact_method"
+                            <label class="block text-[11px] font-bold text-blue-800 mb-1">1. Follow-up Method <span class="text-rose-600">*</span></label>
+                            <select x-model.number="newFollow.contact_method" required
                                     class="w-full h-9 bg-white border border-blue-300 focus:border-blue-600 rounded-lg px-2 font-bold text-blue-900">
+                                <option value="">-- Select Method --</option>
                                 <option :value="1">Phone Call</option>
-                                <option :value="2">SMS / WhatsApp</option>
+                                <option :value="4">WhatsApp</option>
+                                <option :value="2">SMS</option>
                                 <option :value="3">Email</option>
                             </select>
                         </div>
-                        <div class="sm:col-span-3">
-                            <label class="block text-[11px] font-bold text-emerald-800 mb-1">Call Result</label>
-                            <select x-model.number="newFollow.call_result_cd"
+                        <div class="sm:col-span-5">
+                            <label class="block text-[11px] font-bold text-rose-800 mb-1">2. Delay / Stop Reason <span class="text-rose-600">*</span></label>
+                            <select x-model.number="newFollow.delay_reason_cd" @change="onDonorDelayReasonChange()" required
+                                    class="w-full h-9 bg-white border border-rose-300 focus:border-rose-600 rounded-lg px-2 font-bold text-rose-900">
+                                <option value="">-- Select Reason --</option>
+                                <template x-for="dr in delayReasons" :key="dr.reason_cd">
+                                    <option :value="dr.reason_cd" x-text="dr.reason_enm || dr.reason_nm"></option>
+                                </template>
+                            </select>
+                        </div>
+                        <div class="sm:col-span-4">
+                            <label class="block text-[11px] font-bold text-emerald-800 mb-1">3. Follow-up Result <span class="text-rose-600">*</span></label>
+                            <select x-model.number="newFollow.call_result_cd" required
                                     class="w-full h-9 bg-white border border-emerald-300 focus:border-emerald-600 rounded-lg px-2 font-bold text-emerald-900">
                                 <option value="">-- Select Result --</option>
                                 <template x-for="res in followResults" :key="res.result_cd">
@@ -460,25 +475,32 @@
                         </div>
                     </div>
 
-                    <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end text-xs">
-                        <div class="sm:col-span-4">
-                            <label class="block text-[11px] font-bold text-rose-800 mb-1">Delay / Stop Reason</label>
-                            <select x-model.number="newFollow.delay_reason_cd"
-                                    class="w-full h-9 bg-white border border-rose-300 focus:border-rose-600 rounded-lg px-2 font-bold text-rose-900">
-                                <option value="">-- Select Reason --</option>
-                                <template x-for="dr in delayReasons" :key="dr.reason_cd">
-                                    <option :value="dr.reason_cd" x-text="dr.reason_enm || dr.reason_nm"></option>
-                                </template>
-                            </select>
+                    <!-- Row 2: Auto Date & Time (time format) + Notes (Optional) + Reset & Save -->
+                    <div class="grid grid-cols-2 sm:grid-cols-12 gap-2.5 items-end text-xs">
+                        <div class="sm:col-span-3">
+                            <label class="block text-[11px] font-bold text-slate-700 mb-1">Call Date <span class="text-rose-600">*</span></label>
+                            <input type="date" x-model="newFollow.call_date" required
+                                   class="w-full h-9 bg-white border border-slate-300 focus:border-blue-600 rounded-lg px-2 font-mono font-semibold">
                         </div>
-                        <div class="sm:col-span-6">
-                            <label class="block text-[11px] font-bold text-slate-700 mb-1">Follow-up Notes</label>
+                        <div class="sm:col-span-2">
+                            <label class="block text-[11px] font-bold text-slate-700 mb-1">Call Time <span class="text-rose-600">*</span></label>
+                            <input type="time" x-model="newFollow.call_time" required
+                                   class="w-full h-9 bg-white border border-slate-300 focus:border-blue-600 rounded-lg px-2 font-mono font-semibold text-center">
+                        </div>
+                        <div class="col-span-2 sm:col-span-4">
+                            <label class="block text-[11px] font-bold text-slate-700 mb-1">Follow-up Notes <span class="text-[10px] font-normal text-slate-400">(Optional)</span></label>
                             <input type="text" x-model="newFollow.call_result_notes" placeholder="Enter call details or donor feedback..."
                                    class="w-full h-9 bg-white border border-slate-300 focus:border-blue-600 rounded-lg px-3">
                         </div>
+                        <div class="sm:col-span-1">
+                            <button type="button" @click="resetDonorFollowForm()" title="Reset / Undo Input"
+                                    class="w-full h-9 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 px-2 rounded-lg font-bold whitespace-nowrap transition flex items-center justify-center">
+                                Reset
+                            </button>
+                        </div>
                         <div class="sm:col-span-2">
-                            <button @click="saveFollowup()"
-                                    class="w-full h-9 bg-emerald-600 hover:bg-emerald-700 text-white px-4 rounded-lg font-bold whitespace-nowrap shadow-xs transition flex items-center justify-center">
+                            <button type="button" @click="saveFollowup()"
+                                    class="w-full h-9 bg-emerald-600 hover:bg-emerald-700 text-white px-3 rounded-lg font-bold whitespace-nowrap shadow-xs transition flex items-center justify-center">
                                 Save Follow-up
                             </button>
                         </div>
@@ -503,9 +525,11 @@
                             <tr>
                                 <th class="py-2 px-2.5 text-center">SO ID</th>
                                 <th class="py-2 px-2.5 text-center">Call Date</th>
+                                <th class="py-2 px-2.5 text-center">Time</th>
                                 <th class="py-2 px-2.5 text-center">By</th>
-                                <th class="py-2 px-2.5">Result</th>
+                                <th class="py-2 px-2.5 text-center">Method</th>
                                 <th class="py-2 px-2.5">Delay Reason</th>
+                                <th class="py-2 px-2.5">Result</th>
                                 <th class="py-2 px-2.5 text-center">Delayed Mos.</th>
                                 <th class="py-2 px-2.5 text-center">Last Paid</th>
                                 <th class="py-2 px-2.5">Notes</th>
@@ -516,16 +540,22 @@
                                 <tr class="hover:bg-sky-50/60">
                                     <td class="py-2 px-2.5 text-center font-mono font-extrabold text-blue-800 bg-slate-50" x-text="fItem.so_id"></td>
                                     <td class="py-2 px-2.5 text-center font-mono font-bold" x-text="fItem.call_date"></td>
+                                    <td class="py-2 px-2.5 text-center font-mono" x-text="fItem.call_time || '-'"></td>
                                     <td class="py-2 px-2.5 text-center font-mono font-bold text-blue-900" x-text="fItem.call_by"></td>
-                                    <td class="py-2 px-2.5 font-bold text-emerald-800" x-text="fItem.result_nm"></td>
+                                    <td class="py-2 px-2.5 text-center">
+                                        <span :class="fItem.contact_method === 1 ? 'bg-blue-50 text-blue-800 border-blue-200' : (fItem.contact_method === 4 ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : (fItem.contact_method === 2 ? 'bg-amber-50 text-amber-800 border-amber-200' : 'bg-purple-50 text-purple-800 border-purple-200'))"
+                                              class="inline-block whitespace-nowrap px-2 py-0.5 rounded text-[10px] font-bold border"
+                                              x-text="fItem.contact_method_nm || 'Phone Call'"></span>
+                                    </td>
                                     <td class="py-2 px-2.5 font-bold text-rose-700" x-text="fItem.reason_nm"></td>
+                                    <td class="py-2 px-2.5 font-bold text-emerald-800" x-text="fItem.result_nm"></td>
                                     <td class="py-2 px-2.5 text-center font-mono font-bold" x-text="fItem.delayed_months"></td>
                                     <td class="py-2 px-2.5 text-center font-mono" x-text="fItem.last_paid_month"></td>
                                     <td class="py-2 px-2.5 font-semibold text-slate-800" x-text="fItem.call_result_notes || '-'"></td>
                                 </tr>
                             </template>
                             <tr x-show="currentSoFollowups.length === 0">
-                                <td colspan="8" class="py-8 text-center text-slate-400 font-semibold">
+                                <td colspan="10" class="py-8 text-center text-slate-400 font-semibold">
                                     No specific follow-up records for this Standing Order.
                                 </td>
                             </tr>
@@ -540,22 +570,34 @@
                         <span class="text-[11px] font-mono bg-white px-2 py-0.5 rounded border border-sky-200 text-slate-600" x-text="'By: ' + currentUser"></span>
                     </div>
 
-                    <div class="grid grid-cols-2 sm:grid-cols-12 gap-2 items-end text-xs mb-2">
+                    <!-- Row 1: Method -> Delay Reason -> Follow-up Result -->
+                    <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 items-end text-xs mb-2">
                         <div class="sm:col-span-4">
-                            <label class="block text-[11px] font-bold text-slate-700 mb-1">Call Date</label>
-                            <input type="date" x-model="newItemFollow.call_date"
-                                   class="w-full h-9 bg-white border border-slate-300 focus:border-blue-600 rounded-lg px-2 font-mono font-semibold">
+                            <label class="block text-[11px] font-bold text-blue-800 mb-1">1. Method <span class="text-rose-600">*</span></label>
+                            <select x-model.number="newItemFollow.contact_method" required
+                                    class="w-full h-9 bg-white border border-blue-300 focus:border-blue-600 rounded-lg px-2 font-bold text-blue-900">
+                                <option value="">-- Method --</option>
+                                <option :value="1">Phone Call</option>
+                                <option :value="4">WhatsApp</option>
+                                <option :value="2">SMS</option>
+                                <option :value="3">Email</option>
+                            </select>
                         </div>
-                        <div class="sm:col-span-3">
-                            <label class="block text-[11px] font-bold text-slate-700 mb-1">Time</label>
-                            <input type="text" x-model="newItemFollow.call_time" placeholder="11:00"
-                                   class="w-full h-9 bg-white border border-slate-300 focus:border-blue-600 rounded-lg px-2 font-mono font-semibold text-center">
+                        <div class="sm:col-span-4">
+                            <label class="block text-[11px] font-bold text-rose-800 mb-1">2. Delay Reason <span class="text-rose-600">*</span></label>
+                            <select x-model.number="newItemFollow.delay_reason_cd" @change="onItemDelayReasonChange()" required
+                                    class="w-full h-9 bg-white border border-rose-300 focus:border-rose-600 rounded-lg px-2 font-bold text-rose-900">
+                                <option value="">-- Reason --</option>
+                                <template x-for="dr in delayReasons" :key="dr.reason_cd">
+                                    <option :value="dr.reason_cd" x-text="dr.reason_enm || dr.reason_nm"></option>
+                                </template>
+                            </select>
                         </div>
-                        <div class="sm:col-span-5">
-                            <label class="block text-[11px] font-bold text-emerald-800 mb-1">Follow-up Result</label>
-                            <select x-model.number="newItemFollow.call_result_cd"
+                        <div class="sm:col-span-4">
+                            <label class="block text-[11px] font-bold text-emerald-800 mb-1">3. Result <span class="text-rose-600">*</span></label>
+                            <select x-model.number="newItemFollow.call_result_cd" required
                                     class="w-full h-9 bg-white border border-emerald-300 focus:border-emerald-600 rounded-lg px-2 font-bold text-emerald-900">
-                                <option value="">-- Select Result --</option>
+                                <option value="">-- Result --</option>
                                 <template x-for="res in followResults" :key="res.result_cd">
                                     <option :value="res.result_cd" x-text="res.result_enm || res.result_nm"></option>
                                 </template>
@@ -563,25 +605,32 @@
                         </div>
                     </div>
 
-                    <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 items-end text-xs">
-                        <div class="sm:col-span-5">
-                            <label class="block text-[11px] font-bold text-rose-800 mb-1">Delay Reason</label>
-                            <select x-model.number="newItemFollow.delay_reason_cd"
-                                    class="w-full h-9 bg-white border border-rose-300 focus:border-rose-600 rounded-lg px-2 font-bold text-rose-900">
-                                <option value="">-- Select Reason --</option>
-                                <template x-for="dr in delayReasons" :key="dr.reason_cd">
-                                    <option :value="dr.reason_cd" x-text="dr.reason_enm || dr.reason_nm"></option>
-                                </template>
-                            </select>
+                    <!-- Row 2: Auto Date & Time (time format) + Notes (Optional) + Reset & Save -->
+                    <div class="grid grid-cols-2 sm:grid-cols-12 gap-2 items-end text-xs">
+                        <div class="sm:col-span-3">
+                            <label class="block text-[11px] font-bold text-slate-700 mb-1">Call Date <span class="text-rose-600">*</span></label>
+                            <input type="date" x-model="newItemFollow.call_date" required
+                                   class="w-full h-9 bg-white border border-slate-300 focus:border-blue-600 rounded-lg px-1.5 font-mono font-semibold">
                         </div>
-                        <div class="sm:col-span-5">
-                            <label class="block text-[11px] font-bold text-slate-700 mb-1">SO Notes</label>
-                            <input type="text" x-model="newItemFollow.call_result_notes" placeholder="Notes specific to this SO..."
-                                   class="w-full h-9 bg-white border border-slate-300 focus:border-blue-600 rounded-lg px-2.5">
+                        <div class="sm:col-span-3">
+                            <label class="block text-[11px] font-bold text-slate-700 mb-1">Call Time <span class="text-rose-600">*</span></label>
+                            <input type="time" x-model="newItemFollow.call_time" required
+                                   class="w-full h-9 bg-white border border-slate-300 focus:border-blue-600 rounded-lg px-1.5 font-mono font-semibold text-center">
+                        </div>
+                        <div class="col-span-2 sm:col-span-3">
+                            <label class="block text-[11px] font-bold text-slate-700 mb-1">SO Notes <span class="text-[10px] font-normal text-slate-400">(Opt.)</span></label>
+                            <input type="text" x-model="newItemFollow.call_result_notes" placeholder="Notes..."
+                                   class="w-full h-9 bg-white border border-slate-300 focus:border-blue-600 rounded-lg px-2">
+                        </div>
+                        <div class="sm:col-span-1">
+                            <button type="button" @click="resetItemFollowForm()" title="Reset / Undo Input"
+                                    class="w-full h-9 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 px-1.5 rounded-lg font-bold whitespace-nowrap transition flex items-center justify-center text-[11px]">
+                                ↺
+                            </button>
                         </div>
                         <div class="sm:col-span-2">
-                            <button @click="saveItemFollowup()"
-                                    class="w-full h-9 bg-blue-700 hover:bg-blue-800 text-white px-3 rounded-lg font-bold whitespace-nowrap shadow-xs transition flex items-center justify-center">
+                            <button type="button" @click="saveItemFollowup()"
+                                    class="w-full h-9 bg-blue-700 hover:bg-blue-800 text-white px-2.5 rounded-lg font-bold whitespace-nowrap shadow-xs transition flex items-center justify-center">
                                 Save
                             </button>
                         </div>
@@ -591,6 +640,76 @@
 
         </div>
     </main>
+
+    <!-- Slide-Over Browse Donors Drawer -->
+    <div x-show="browseDrawerOpen" style="display: none;" @keydown.escape.window="browseDrawerOpen = false"
+         class="fixed inset-0 z-50 flex justify-end bg-slate-950/50 backdrop-blur-xs">
+        <div @click.away="browseDrawerOpen = false"
+             class="w-full max-w-lg bg-white h-full shadow-2xl border-l border-[#d7d3cb] flex flex-col">
+            <div class="px-4 py-3.5 text-white flex items-center justify-between gap-2 shrink-0" style="background-color: #003d58;">
+                <div>
+                    <div class="flex items-center gap-2">
+                        <h3 class="text-sm font-bold tracking-tight">Browse Standing Orders Donors</h3>
+                        <span class="px-2 py-0.5 rounded-full bg-[#d29535] text-[#002435] font-mono text-[10px] font-extrabold"
+                              x-text="browsePagination.total_rows + ' donors'"></span>
+                    </div>
+                    <p class="text-[11px] text-slate-300 mt-0.5">Search and click any donor to open their follow-up profile immediately</p>
+                </div>
+                <button type="button" @click="browseDrawerOpen = false"
+                        class="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white text-xs font-bold">✕</button>
+            </div>
+
+            <div class="p-3 bg-[#faf8f2] border-b border-[#d7d3cb] flex items-center gap-2 shrink-0">
+                <input type="text" x-model="browseQuery" @input.debounce.250ms="loadBrowseList(1)"
+                       placeholder="🔍 Search by Donor #, Name (EN/AR), CPR, Mobile..."
+                       class="flex-1 bg-white border border-[#d7d3cb] rounded-lg px-3 py-1.5 text-xs">
+                <button type="button" @click="loadBrowseList(1)"
+                        class="h-9 px-3 rounded-lg bg-[#003d58] hover:bg-[#d29535] hover:text-[#002435] text-white text-xs font-bold transition">
+                    Search
+                </button>
+            </div>
+
+            <div class="flex-1 overflow-y-auto divide-y divide-slate-100">
+                <template x-for="d in browseRows" :key="d.donor_no">
+                    <button type="button" @click="selectFromDrawer(d.donor_no)"
+                            :class="currentDonor && currentDonor.donor_no === d.donor_no ? 'bg-[#fffaea] border-l-4 border-l-[#d29535]' : 'hover:bg-slate-50 border-l-4 border-l-transparent'"
+                            class="w-full text-left px-4 py-3 transition flex items-start justify-between gap-3">
+                        <div class="min-w-0">
+                            <div class="flex items-center gap-1.5">
+                                <span class="font-mono font-bold text-xs text-[#003d58]" x-text="'#' + d.donor_no"></span>
+                                <span class="text-xs font-bold text-slate-900 truncate" x-text="d.display_name"></span>
+                            </div>
+                            <div class="text-xs text-slate-600 truncate mt-0.5" style="font-family: 'Cairo', sans-serif;"
+                                 x-show="d.donor_name && d.donor_name !== d.display_name" x-text="d.donor_name"></div>
+                            <div class="flex flex-wrap items-center gap-2.5 mt-1 text-[11px] text-slate-500 font-mono">
+                                <span x-show="d.mobile" x-text="'📱 ' + d.mobile"></span>
+                                <span x-show="d.donor_cpr" x-text="'CPR: ' + d.donor_cpr"></span>
+                            </div>
+                        </div>
+                        <div class="text-right shrink-0 space-y-1">
+                            <span :class="d.active_so_count > 0 ? 'bg-emerald-100 text-emerald-800 border-emerald-200' : 'bg-slate-100 text-slate-600 border-slate-200'"
+                                  class="px-2 py-0.5 rounded-full border text-[10px] font-bold font-mono"
+                                  x-text="d.active_so_count + ' / ' + d.total_so_count + ' SO'"></span>
+                            <div x-show="d.active_monthly_bhd > 0" class="text-[11px] font-mono font-bold text-[#003d58]"
+                                 x-text="Number(d.active_monthly_bhd).toFixed(3) + ' BHD/m'"></div>
+                        </div>
+                    </button>
+                </template>
+                <div x-show="!browseLoading && browseRows.length === 0" class="p-10 text-center text-xs text-slate-400">
+                    No matching donors found.
+                </div>
+            </div>
+
+            <div class="p-3 bg-[#faf8f2] border-t border-[#d7d3cb] flex items-center justify-between text-xs shrink-0">
+                <button type="button" @click="loadBrowseList(browsePagination.page - 1)" :disabled="browsePagination.page <= 1"
+                        class="px-3 py-1.5 rounded-lg border border-[#d7d3cb] bg-white hover:bg-[#003d58] hover:text-white disabled:opacity-40 font-semibold transition">Prev</button>
+                <span class="font-mono font-bold text-[#003d58]"
+                      x-text="'Page ' + browsePagination.page + ' of ' + browsePagination.total_pages"></span>
+                <button type="button" @click="loadBrowseList(browsePagination.page + 1)" :disabled="browsePagination.page >= browsePagination.total_pages"
+                        class="px-3 py-1.5 rounded-lg border border-[#d7d3cb] bg-white hover:bg-[#003d58] hover:text-white disabled:opacity-40 font-semibold transition">Next</button>
+            </div>
+        </div>
+    </div>
 
     <script>
         function followupApp() {
@@ -602,6 +721,13 @@
                 riskTier: '',
                 riskConfig: { weight_monthly: 35, weight_delay: 30, weight_loyalty: 20, weight_followup: 15, tier_critical_min: 75, tier_high_min: 55, tier_medium_min: 35, followup_stale_days: 60 },
                 searchQuery: '',
+                browseDrawerOpen: false,
+                browseLoading: false,
+                browseQuery: '',
+                browseRows: [],
+                browsePagination: { page: 1, page_size: 40, total_rows: 0, total_pages: 1 },
+                navLoading: false,
+                donorLoadSeq: 0,
                 currentIndex: 0,
                 selectedSoIndex: 0,
                 lookupsLoaded: false,
@@ -615,7 +741,7 @@
                 newFollow: {
                     call_date: '',
                     call_time: '',
-                    contact_method: 1,
+                    contact_method: '',
                     call_result_cd: '',
                     delay_reason_cd: '',
                     call_result_notes: ''
@@ -623,26 +749,92 @@
                 newItemFollow: {
                     call_date: '',
                     call_time: '',
+                    contact_method: '',
                     call_result_cd: '',
                     delay_reason_cd: '',
                     call_result_notes: ''
                 },
-                resetFollowForms() {
+                _nowDateTime() {
+                    const now = new Date();
+                    const yyyy = now.getFullYear();
+                    const mm = String(now.getMonth() + 1).padStart(2, '0');
+                    const dd = String(now.getDate()).padStart(2, '0');
+                    const hh = String(now.getHours()).padStart(2, '0');
+                    const mi = String(now.getMinutes()).padStart(2, '0');
+                    return { date: `${yyyy}-${mm}-${dd}`, time: `${hh}:${mi}` };
+                },
+                onDonorDelayReasonChange() {
+                    if (this.newFollow.delay_reason_cd) {
+                        const dt = this._nowDateTime();
+                        this.newFollow.call_date = dt.date;
+                        this.newFollow.call_time = dt.time;
+                    }
+                },
+                onItemDelayReasonChange() {
+                    if (this.newItemFollow.delay_reason_cd) {
+                        const dt = this._nowDateTime();
+                        this.newItemFollow.call_date = dt.date;
+                        this.newItemFollow.call_time = dt.time;
+                    }
+                },
+                resetDonorFollowForm() {
                     this.newFollow = {
                         call_date: '',
                         call_time: '',
-                        contact_method: 1,
+                        contact_method: '',
                         call_result_cd: '',
                         delay_reason_cd: '',
                         call_result_notes: ''
                     };
+                },
+                resetItemFollowForm() {
                     this.newItemFollow = {
                         call_date: '',
                         call_time: '',
+                        contact_method: '',
                         call_result_cd: '',
                         delay_reason_cd: '',
                         call_result_notes: ''
                     };
+                },
+                resetFollowForms() {
+                    this.resetDonorFollowForm();
+                    this.resetItemFollowForm();
+                },
+                async openBrowseDrawer() {
+                    this.browseDrawerOpen = true;
+                    this.browseQuery = this.searchQuery || '';
+                    await this.loadBrowseList(1);
+                },
+                async loadBrowseList(page = 1) {
+                    this.browseLoading = true;
+                    try {
+                        const qs = new URLSearchParams({
+                            filter_mode: 'ALL',
+                            q: this.browseQuery || '',
+                            page: String(page),
+                            page_size: '40'
+                        });
+                        const res = await fetch('/api/donors/browse?' + qs.toString());
+                        if (res.ok) {
+                            const data = await res.json();
+                            this.browseRows = data.rows || [];
+                            this.browsePagination = data.pagination || { page: 1, page_size: 40, total_rows: 0, total_pages: 1 };
+                        }
+                    } finally {
+                        this.browseLoading = false;
+                    }
+                },
+                async selectFromDrawer(dno) {
+                    this.browseDrawerOpen = false;
+                    const idx = this.donorNos.indexOf(Number(dno));
+                    if (idx !== -1) {
+                        await this.loadDonorByIndex(idx);
+                    } else {
+                        this.filterMode = 'ALL';
+                        this.searchQuery = '';
+                        await this.loadFollowupData(Number(dno));
+                    }
                 },
                 async init() {
                     if (window.ERP_USER && window.ERP_USER.username) {
@@ -700,17 +892,33 @@
                 async loadDonorByIndex(idx) {
                     if (!this.donorNos.length) return;
                     const clamped = Math.max(0, Math.min(idx, this.donorNos.length - 1));
-                    this.currentIndex = clamped;
-                    this.selectedSoIndex = 0;
-                    this.resetFollowForms();
                     const dno = this.donorNos[clamped];
-                    const res = await fetch(`/api/followup/record?donor_no=${dno}`);
-                    if (res.ok) {
-                        const data = await res.json();
-                        if (data.donor) {
-                            this.currentDonor = data.donor;
-                            this.allItemFollowups = data.all_item_followups || [];
+                    const seq = ++this.donorLoadSeq;
+                    this.navLoading = true;
+                    try {
+                        const res = await fetch(`/api/followup/record?donor_no=${dno}`);
+                        if (seq !== this.donorLoadSeq) return;
+                        if (res.ok) {
+                            const data = await res.json();
+                            if (seq !== this.donorLoadSeq) return;
+                            if (data.donor) {
+                                this.currentIndex = clamped;
+                                this.selectedSoIndex = 0;
+                                this.resetFollowForms();
+                                this.currentDonor = data.donor;
+                                this.allItemFollowups = data.all_item_followups || [];
+                            }
+                        } else if (res.status === 401) {
+                            alert('Your session expired. Please sign in again.');
+                            window.location.href = '/login';
+                        } else {
+                            alert(`Could not load Donor #${dno} (HTTP ${res.status}).`);
                         }
+                    } catch (e) {
+                        console.error('Error loading followup donor:', e);
+                        if (seq === this.donorLoadSeq) alert('Network error while loading donor record.');
+                    } finally {
+                        if (seq === this.donorLoadSeq) this.navLoading = false;
                     }
                 },
                 async firstDonor() { await this.loadDonorByIndex(0); },
@@ -745,8 +953,8 @@
                         alert('Please select a Standing Order first.');
                         return;
                     }
-                    if (!this.newItemFollow.call_date || !this.newItemFollow.call_result_cd || !this.newItemFollow.delay_reason_cd) {
-                        alert('Please enter the Call Date, Follow-up Result, and Delay Reason first.');
+                    if (!this.newItemFollow.contact_method || !this.newItemFollow.delay_reason_cd || !this.newItemFollow.call_result_cd || !this.newItemFollow.call_date || !this.newItemFollow.call_time) {
+                        alert('All Standing Order follow-up fields are required except Notes (Method, Delay Reason, Result, Date, and Time).');
                         return;
                     }
                     const currentSoIndex = this.selectedSoIndex;
@@ -760,6 +968,7 @@
                             donation_start_date: so.donation_start_date || null,
                             call_date: this.newItemFollow.call_date,
                             call_time: this.newItemFollow.call_time,
+                            contact_method: Number(this.newItemFollow.contact_method),
                             call_result_cd: Number(this.newItemFollow.call_result_cd),
                             delay_reason_cd: Number(this.newItemFollow.delay_reason_cd),
                             call_result_notes: this.newItemFollow.call_result_notes || '',
@@ -806,8 +1015,8 @@
                 },
                 async saveFollowup() {
                     if (!this.currentDonor.donor_no) return;
-                    if (!this.newFollow.call_date || !this.newFollow.call_result_cd || !this.newFollow.delay_reason_cd) {
-                        alert('Please enter Call Date, Call Result, and Delay Reason first.');
+                    if (!this.newFollow.contact_method || !this.newFollow.delay_reason_cd || !this.newFollow.call_result_cd || !this.newFollow.call_date || !this.newFollow.call_time) {
+                        alert('All Donor follow-up fields are required except Notes (Method, Delay Reason, Result, Date, and Time).');
                         return;
                     }
                     const res = await fetch('/api/followup/add', {
@@ -832,15 +1041,13 @@
                         alert('Error saving follow-up: ' + err);
                     }
                 },
-                openWhatsApp() {
-                    const phone = (this.currentDonor.donor_tel2 || this.currentDonor.donor_mobile || '').replace(/\D/g, '');
-                    if (!phone) {
-                        alert('No mobile phone number registered for this donor.');
-                        return;
-                    }
-                    const fullPhone = phone.startsWith('973') ? phone : '973' + phone;
-                    const msg = `السلام عليكم ورحمة الله وبركاته، حضرة الفاضل/ة ${this.currentDonor.donor_name} حفظكم الله، نود تذكيركم من جمعية اكتشف الإسلام بالبحرين بخصوص تحديث استقطاعكم الشهري، شاكرين لكم دوام عطائكم.`;
-                    window.open(`https://wa.me/${fullPhone}?text=${encodeURIComponent(msg)}`, '_blank');
+                async openWhatsApp() {
+                    if (!this.currentDonor || !this.currentDonor.donor_no) return;
+                    await window.erpOpenWhatsApp({
+                        donorNo: this.currentDonor.donor_no,
+                        phones: [this.currentDonor.donor_tel2, this.currentDonor.donor_mobile, this.currentDonor.donor_tel1],
+                        donorName: this.currentDonor.donor_name || this.currentDonor.donor_ename
+                    });
                 }
             }
         }

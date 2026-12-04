@@ -216,6 +216,11 @@ async def auth_and_rbac_middleware(request: Request, call_next):
             if page_perms.get(ck, "none") != "none":
                 access_level = page_perms.get(ck, "view")
                 break
+    if (path == "/api/donors/browse" or path.endswith("/whatsapp-context")) and request.method == "GET" and access_level == "none":
+        for sk in ("followup", "so_delayed", "donors", "so_dashboard"):
+            if page_perms.get(sk, "none") != "none":
+                access_level = "view"
+                break
     request.state.current_page_access = access_level
 
     if access_level == "none":
@@ -380,6 +385,30 @@ async def _fetch_single_donor_with_items(db: AsyncSession, donor_no: Optional[in
         ORDER BY so_id ASC
     """), {"dno": int(donor_no)})
     d["items"] = [dict(r._mapping) for r in so_res]
+
+    last_fu_res = await db.execute(text("""
+        SELECT COALESCE(TO_CHAR(f.call_date, 'YYYY-MM-DD'), '') AS call_date,
+               COALESCE(f.call_time, '') AS call_time,
+               COALESCE(f.call_by, '') AS call_by,
+               COALESCE(NULLIF(TRIM(r.result_enm), ''), r.result_nm, '') AS result_nm,
+               COALESCE(NULLIF(TRIM(dr.reason_enm), ''), dr.reason_nm, '') AS reason_nm,
+               COALESCE(f.call_result_notes, '') AS call_result_notes,
+               CASE COALESCE(f.contact_method, 1)
+                   WHEN 1 THEN 'Phone Call'
+                   WHEN 2 THEN 'SMS'
+                   WHEN 3 THEN 'Email'
+                   WHEN 4 THEN 'WhatsApp'
+                   ELSE 'Phone Call'
+               END AS contact_method_nm
+        FROM donor_followup f
+        LEFT JOIN lkp_follow_results r ON f.call_result_cd = r.result_cd
+        LEFT JOIN lkp_delay_reasons dr ON f.delay_reason_cd = dr.reason_cd
+        WHERE f.donor_no = :dno
+        ORDER BY f.call_date DESC, f.trans_id DESC
+        LIMIT 1
+    """), {"dno": int(donor_no)})
+    last_fu_row = last_fu_res.first()
+    d["last_donor_followup"] = dict(last_fu_row._mapping) if last_fu_row else None
     return d
 
 @app.get("/api/donors/record")
@@ -388,6 +417,129 @@ async def get_single_donor_record_api(donor_no: int, db: AsyncSession = Depends(
     if not donor:
         raise HTTPException(status_code=404, detail="Donor not found")
     return {"donor": donor}
+
+@app.get("/api/standing-orders/{so_id}/history")
+async def get_standing_order_history_api(so_id: int, db: AsyncSession = Depends(get_db)):
+    so_res = await db.execute(text("""
+        SELECT s.so_id,
+               s.donor_no,
+               COALESCE(d.donor_name, '') AS donor_name,
+               COALESCE(NULLIF(TRIM(d.donor_ename), ''), d.donor_name, '') AS donor_ename,
+               COALESCE(NULLIF(TRIM(s.item_e_desc), ''), s.item_desc, '') AS item_e_desc,
+               COALESCE(TO_CHAR(s.donation_start_date, 'YYYY-MM-DD'), '') AS donation_start_date,
+               COALESCE(TO_CHAR(s.donation_expected_edate, 'YYYY-MM-DD'), '') AS donation_expected_edate,
+               s.monthly_pay::float8 AS monthly_pay,
+               COALESCE(NULLIF(TRIM(s.bank_e_desc), ''), s.bank_desc, '') AS bank_e_desc,
+               COALESCE(s.donor_acc_no, '') AS donor_acc_no,
+               COALESCE(s.sort_field, '') AS sort_field,
+               COALESCE(s.alt_so_code, '') AS alt_so_code,
+               s.status_no,
+               s.actual_delay_months,
+               s.virtual_delay_months
+        FROM vw_standing_orders_summary s
+        JOIN donor_master d ON d.donor_no = s.donor_no
+        WHERE s.so_id = :so_id
+    """), {"so_id": int(so_id)})
+    so_row = so_res.first()
+    if not so_row:
+        raise HTTPException(status_code=404, detail="Standing order not found")
+
+    tx_res = await db.execute(text("""
+        SELECT COALESCE(TO_CHAR(m.month_year, 'YYYY-MM-DD'), '') AS month_year,
+               COALESCE(TO_CHAR(m.month_year, 'YYYY-MM'), '') AS month_label,
+               m.paid_sum::float8 AS paid_sum,
+               m.status_no,
+               CASE WHEN m.status_no = 1 THEN 'Collected' ELSE 'Unpaid' END AS status_label,
+               COALESCE(TO_CHAR(m.bank_statmnt_transdate, 'YYYY-MM-DD HH24:MI'), '') AS bank_statmnt_transdate,
+               COALESCE(m.bank_statmnt_trnauser, '') AS bank_statmnt_trnauser,
+               m.receipt_no,
+               COALESCE(TO_CHAR(m.receipt_date, 'YYYY-MM-DD'), '') AS receipt_date
+        FROM money_trans m
+        WHERE m.so_id = :so_id
+        ORDER BY m.month_year DESC
+    """), {"so_id": int(so_id)})
+    bank_transactions = [dict(r._mapping) for r in tx_res.fetchall()]
+
+    fu_res = await db.execute(text("""
+        SELECT f.trans_id,
+               COALESCE(TO_CHAR(f.call_date, 'YYYY-MM-DD'), '') AS call_date,
+               COALESCE(f.call_time, '') AS call_time,
+               COALESCE(f.call_by, '') AS call_by,
+               COALESCE(f.contact_method, 1) AS contact_method,
+               CASE COALESCE(f.contact_method, 1)
+                   WHEN 1 THEN 'Phone Call'
+                   WHEN 2 THEN 'SMS'
+                   WHEN 3 THEN 'Email'
+                   WHEN 4 THEN 'WhatsApp'
+                   ELSE 'Phone Call'
+               END AS contact_method_nm,
+               COALESCE(NULLIF(TRIM(r.result_enm), ''), r.result_nm, '') AS result_nm,
+               COALESCE(NULLIF(TRIM(dr.reason_enm), ''), dr.reason_nm, '') AS reason_nm,
+               COALESCE(f.delayed_months, 0) AS delayed_months,
+               COALESCE(TO_CHAR(f.last_paid_month, 'YYYY-MM-DD'), '') AS last_paid_month,
+               COALESCE(f.call_result_notes, '') AS call_result_notes
+        FROM donor_item_followup f
+        LEFT JOIN lkp_follow_results r ON f.call_result_cd = r.result_cd
+        LEFT JOIN lkp_delay_reasons dr ON f.delay_reason_cd = dr.reason_cd
+        WHERE f.so_id = :so_id
+        ORDER BY f.call_date DESC, f.trans_id DESC
+    """), {"so_id": int(so_id)})
+    followups = [dict(r._mapping) for r in fu_res.fetchall()]
+
+    return {
+        "so": dict(so_row._mapping),
+        "bank_transactions": bank_transactions,
+        "followups": followups,
+    }
+
+@app.get("/api/donors/{donor_no}/whatsapp-context")
+async def get_donor_whatsapp_context_api(donor_no: int, db: AsyncSession = Depends(get_db)):
+    so_cfg = await _fetch_so_risk_config(db)
+    grace = int(so_cfg.get("grace_delay_months", 2))
+    d_res = await db.execute(text("""
+        SELECT donor_no,
+               COALESCE(donor_name, '') AS donor_name,
+               COALESCE(NULLIF(TRIM(donor_ename), ''), donor_name, '') AS donor_ename,
+               COALESCE(donor_tel1, '') AS donor_tel1,
+               COALESCE(donor_tel2, '') AS donor_tel2,
+               COALESCE(donor_mobile, '') AS donor_mobile
+        FROM donor_master
+        WHERE donor_no = :dno
+    """), {"dno": int(donor_no)})
+    d_row = d_res.first()
+    if not d_row:
+        raise HTTPException(status_code=404, detail="Donor not found")
+    d = dict(d_row._mapping)
+
+    so_res = await db.execute(text("""
+        SELECT so_id,
+               monthly_pay::float8 AS monthly_pay,
+               COALESCE(NULLIF(TRIM(bank_desc), ''), bank_e_desc, '') AS bank_ar,
+               COALESCE(NULLIF(TRIM(bank_e_desc), ''), bank_desc, '') AS bank_en,
+               COALESCE(NULLIF(TRIM(item_desc), ''), item_e_desc, '') AS item_ar,
+               status_no,
+               COALESCE(actual_delay_months, 0) AS delay_months,
+               COALESCE(TO_CHAR(last_paid_month, 'YYYY-MM'), '') AS last_paid_month
+        FROM vw_standing_orders_summary
+        WHERE donor_no = :dno
+        ORDER BY monthly_pay DESC, actual_delay_months DESC, so_id ASC
+    """), {"dno": int(donor_no)})
+    all_sos = [dict(r._mapping) for r in so_res.fetchall()]
+
+    healthy_sos = [s for s in all_sos if int(s["status_no"] or 0) == 1 and int(s["delay_months"] or 0) <= grace]
+    delayed_sos = [s for s in all_sos if int(s["status_no"] or 0) == 1 and int(s["delay_months"] or 0) > grace]
+    if not delayed_sos:
+        delayed_sos = [s for s in all_sos if int(s["delay_months"] or 0) > grace]
+    delayed_sos.sort(key=lambda x: (-float(x["monthly_pay"] or 0), -int(x["delay_months"] or 0)))
+
+    healthy_total = round(sum(float(s["monthly_pay"] or 0) for s in healthy_sos), 3)
+    return {
+        "donor": d,
+        "grace_delay_months": grace,
+        "healthy_so_count": len(healthy_sos),
+        "healthy_monthly_total": healthy_total,
+        "delayed_sos": delayed_sos,
+    }
 
 @app.get("/api/init-data")
 async def get_initial_screen_data(
@@ -1810,6 +1962,7 @@ class ItemFollowupCreateSchema(BaseModel):
     donation_start_date: Optional[str] = None
     call_date: date
     call_time: Optional[str] = ""
+    contact_method: int = 1
     call_result_cd: int
     delay_reason_cd: int = 1
     call_result_notes: Optional[str] = ""
@@ -1909,10 +2062,11 @@ async def _fetch_single_followup_donor(db: AsyncSession, donor_no: Optional[int]
                COALESCE(r.risk_escalates_on_stale, TRUE) AS risk_escalates_on_stale,
                COALESCE(NULLIF(TRIM(dr.reason_enm), ''), dr.reason_nm, '-') AS reason_nm,
                COALESCE(NULLIF(TRIM(dr.reason_enm), ''), dr.reason_nm, '-') AS reason_enm,
-               CASE f.contact_method
+               CASE COALESCE(f.contact_method, 1)
                    WHEN 1 THEN 'Phone Call'
-                   WHEN 2 THEN 'SMS / WhatsApp'
+                   WHEN 2 THEN 'SMS'
                    WHEN 3 THEN 'Email'
+                   WHEN 4 THEN 'WhatsApp'
                    ELSE 'Phone Call'
                END AS contact_method_nm
         FROM donor_followup f
@@ -1933,6 +2087,14 @@ async def _fetch_single_followup_donor(db: AsyncSession, donor_no: Optional[int]
                COALESCE(TO_CHAR(f.next_followup_date, 'YYYY-MM-DD'), '') AS next_followup_date,
                COALESCE(f.call_time, '') AS call_time,
                COALESCE(f.call_by, '') AS call_by,
+               COALESCE(f.contact_method, 1) AS contact_method,
+               CASE COALESCE(f.contact_method, 1)
+                   WHEN 1 THEN 'Phone Call'
+                   WHEN 2 THEN 'SMS'
+                   WHEN 3 THEN 'Email'
+                   WHEN 4 THEN 'WhatsApp'
+                   ELSE 'Phone Call'
+               END AS contact_method_nm,
                f.call_result_cd,
                f.delay_reason_cd,
                COALESCE(f.call_result_notes, '') AS call_result_notes,
@@ -2568,11 +2730,11 @@ async def add_item_followup(payload: ItemFollowupCreateSchema, request: Request,
     sql = text("""
         INSERT INTO donor_item_followup (
             so_id, donor_no, item_no, donation_start_date, call_date, call_time,
-            call_by, call_result_cd, delay_reason_cd, call_result_notes,
+            call_by, contact_method, call_result_cd, delay_reason_cd, call_result_notes,
             delayed_months, last_paid_month
         ) VALUES (
             :so_id, :donor_no, :item_no, :start_dt, :call_date, :call_time,
-            :call_by, :call_result_cd, :delay_reason_cd, :call_result_notes,
+            :call_by, :contact_method, :call_result_cd, :delay_reason_cd, :call_result_notes,
             :delayed_months, :last_paid_dt
         )
     """)
@@ -2584,6 +2746,7 @@ async def add_item_followup(payload: ItemFollowupCreateSchema, request: Request,
         "call_date": payload.call_date,
         "call_time": payload.call_time or "",
         "call_by": current_logged_in_employee,
+        "contact_method": int(payload.contact_method or 1),
         "call_result_cd": payload.call_result_cd,
         "delay_reason_cd": payload.delay_reason_cd,
         "call_result_notes": payload.call_result_notes or "",
@@ -8018,6 +8181,7 @@ class SoDelayedFollowupSchema(BaseModel):
     delayed_months: Optional[int] = 0
     call_date: date
     call_time: Optional[str] = ""
+    contact_method: int = 1
     call_result_cd: int
     delay_reason_cd: int
     call_result_notes: Optional[str] = ""
@@ -8149,6 +8313,9 @@ async def _query_so_delayed_rows(
                    ({scope_cond}) AS in_scope,
                    COALESCE(NULLIF(TRIM(d.donor_ename), ''), d.donor_name, '') AS donor_ename,
                    COALESCE(d.donor_name, '') AS donor_name,
+                   COALESCE(d.donor_tel1, '') AS donor_tel1,
+                   COALESCE(d.donor_tel2, '') AS donor_tel2,
+                   COALESCE(d.donor_mobile, '') AS donor_mobile,
                    COALESCE(NULLIF(TRIM(d.donor_tel2), ''), NULLIF(TRIM(d.donor_mobile), ''), NULLIF(TRIM(d.donor_tel1), ''), '') AS mobile
             FROM donor_item i
             JOIN donor_master d ON d.donor_no = i.donor_no
@@ -8389,11 +8556,11 @@ async def so_delayed_log_followup_api(payload: SoDelayedFollowupSchema, request:
     await db.execute(text("""
         INSERT INTO donor_item_followup (
             so_id, donor_no, item_no, donation_start_date, call_date, call_time,
-            call_by, call_result_cd, delay_reason_cd, call_result_notes,
+            call_by, contact_method, call_result_cd, delay_reason_cd, call_result_notes,
             delayed_months, last_paid_month, next_followup_date
         ) VALUES (
             :so_id, :donor_no, :item_no, :start_dt, :call_date, :call_time,
-            :call_by, :call_result_cd, :delay_reason_cd, :call_result_notes,
+            :call_by, :contact_method, :call_result_cd, :delay_reason_cd, :call_result_notes,
             :delayed_months, :last_paid_dt, :next_fu
         )
     """), {
@@ -8404,6 +8571,7 @@ async def so_delayed_log_followup_api(payload: SoDelayedFollowupSchema, request:
         "call_date": payload.call_date,
         "call_time": (payload.call_time or "")[:10],
         "call_by": uname,
+        "contact_method": int(payload.contact_method or 1),
         "call_result_cd": payload.call_result_cd,
         "delay_reason_cd": payload.delay_reason_cd,
         "call_result_notes": (payload.call_result_notes or "")[:250],

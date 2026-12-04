@@ -9,9 +9,6 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Cairo:wght@500;600;700&display=swap" rel="stylesheet">
     <style>
         body { font-family: 'Inter', 'Cairo', sans-serif; }
-        ::-webkit-scrollbar { width: 6px; height: 6px; }
-        ::-webkit-scrollbar-track { background: #f1f5f9; }
-        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 3px; }
         .ar-text { direction: rtl; text-align: right; font-family: 'Cairo', sans-serif; }
     </style>
 </head>
@@ -19,25 +16,25 @@
     {% include 'sidebar.html' %}
 
     <!-- 1. Top Module Header -->
-    <header class="bg-slate-900 text-white shadow-md border-b border-slate-700 sticky top-0 z-30">
-        <div class="max-w-[1600px] mx-auto px-4 h-13 py-2.5 flex items-center justify-between">
+    <header class="bg-slate-900 text-white shadow-sm border-b border-[#d29535]/35">
+        <div class="max-w-[1600px] mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
             <div class="flex items-center gap-3">
-                <div class="bg-purple-600 text-white font-bold px-2.5 py-1 rounded text-xs tracking-wider">
+                <div class="bg-[#d29535] text-[#002333] font-extrabold px-2.5 py-1 rounded-md text-[11px] tracking-wider shrink-0">
                     CODES AUDIT
                 </div>
                 <div>
-                    <h1 class="font-bold text-sm text-slate-100">
-                        Bank Standing Order Codes & Monthly Transactions Audit
+                    <h1 class="font-bold text-sm sm:text-base text-white leading-snug">
+                        Bank Standing Order Codes &amp; Monthly Transactions Audit
                     </h1>
-                    <p class="text-[11px] text-slate-400">Verify SO sort codes against MONEY_TRANS and generate missing monthly entries</p>
+                    <p class="text-[11px] text-[#c6dce8]">Verify SO sort codes against MONEY_TRANS and generate missing monthly entries</p>
                 </div>
             </div>
 
             <div class="flex items-center gap-3 text-xs">
-                <div class="bg-slate-800 px-3 py-1 rounded border border-slate-700 flex items-center gap-2">
+                <div class="bg-slate-800 px-3 py-1 rounded-lg border border-white/10 flex items-center gap-2">
                     <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
-                    <span class="text-slate-400">USER:</span>
-                    <span class="font-bold text-emerald-400 font-mono" x-text="(window.ERP_USER && window.ERP_USER.username) || 'TAREK'"></span>
+                    <span class="text-slate-300">USER:</span>
+                    <span class="font-bold text-emerald-300 font-mono" x-text="(window.ERP_USER && window.ERP_USER.username) || 'TAREK'"></span>
                 </div>
             </div>
         </div>

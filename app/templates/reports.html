@@ -12,18 +12,18 @@
     {% include 'sidebar.html' %}
 
     <div class="p-6 max-w-7xl mx-auto w-full space-y-5">
-        <div class="flex flex-wrap items-center justify-between gap-3 bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+        <div class="flex flex-wrap items-center justify-between gap-3 bg-white p-4 rounded-xl border border-[#d7d3cb] shadow-xs">
             <div>
-                <h1 class="text-base font-bold text-slate-900">Standing Orders & Bank Reports</h1>
+                <h1 class="text-base sm:text-lg font-extrabold tracking-tight text-[#003d58]">Standing Orders &amp; Bank Reports</h1>
                 <p class="text-xs text-slate-500">Filter by Month/Year, Full Date Range, or Data Audit criteria and export results to CSV</p>
             </div>
             <div class="flex items-center gap-2">
                 <button type="button" id="btn-run-report"
-                        class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg text-xs font-semibold shadow-sm transition">
+                        class="bg-[#003d58] hover:bg-[#004f72] text-white px-4 py-2 rounded-xl text-xs font-bold shadow-xs transition">
                     Run Report
                 </button>
                 <button type="button" id="btn-export-csv" disabled
-                        class="bg-emerald-600 text-white px-4 py-2 rounded-lg text-xs font-semibold shadow-sm transition opacity-40 cursor-not-allowed">
+                        class="bg-emerald-700 hover:bg-emerald-800 text-white px-4 py-2 rounded-xl text-xs font-bold shadow-xs transition opacity-40 cursor-not-allowed">
                     Export CSV
                 </button>
             </div>

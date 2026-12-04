@@ -19,18 +19,18 @@
     {% include 'sidebar.html' %}
 
     <div class="p-6 max-w-7xl mx-auto w-full space-y-5">
-        <div class="flex flex-wrap items-center justify-between gap-3 bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+        <div class="flex flex-wrap items-center justify-between gap-3 bg-white p-4 rounded-xl border border-[#d7d3cb] shadow-xs">
             <div>
-                <h1 class="text-base font-bold text-slate-900">Year Tags & Matrix Analytics</h1>
-                <p class="text-xs text-slate-500">Select from last 5 years tags: Banks Matrix (General & SO per month) and Donors/SO Paid/Unpaid Matrix</p>
+                <h1 class="text-base sm:text-lg font-extrabold tracking-tight text-[#003d58]">Year Tags &amp; Matrix Analytics</h1>
+                <p class="text-xs text-slate-500">Select from last 5 years tags: Banks Matrix (General &amp; SO per month) and Donors/SO Paid/Unpaid Matrix</p>
             </div>
             <div class="flex flex-wrap items-center gap-2">
                 <button type="button" id="btn-export-banks-csv"
-                        class="bg-emerald-600 hover:bg-emerald-700 text-white px-3.5 py-2 rounded-lg text-xs font-semibold shadow-sm transition">
+                        class="bg-emerald-700 hover:bg-emerald-800 text-white px-3.5 py-2 rounded-xl text-xs font-bold shadow-xs transition">
                     Export Banks CSV
                 </button>
                 <button type="button" id="btn-export-so-csv"
-                        class="bg-indigo-600 hover:bg-indigo-700 text-white px-3.5 py-2 rounded-lg text-xs font-semibold shadow-sm transition">
+                        class="bg-[#003d58] hover:bg-[#004f72] text-white px-3.5 py-2 rounded-xl text-xs font-bold shadow-xs transition">
                     Export SO Matrix CSV
                 </button>
             </div>
@@ -59,7 +59,7 @@
                                class="border border-slate-300 rounded-lg px-3 py-1.5 bg-white min-w-[210px]">
                     </div>
                     <button type="button" id="btn-refresh-matrix"
-                            class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-1.5 rounded-lg font-semibold shadow-sm transition">
+                            class="h-9 bg-[#003d58] hover:bg-[#004f72] text-white px-4 rounded-lg font-bold shadow-xs transition">
                         Apply
                     </button>
                 </div>

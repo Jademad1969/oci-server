@@ -131,7 +131,7 @@
 
                 <!-- Filter Controls Row -->
                 <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2.5 text-xs items-center">
-                    <div class="lg:col-span-4">
+                    <div class="lg:col-span-3">
                         <input type="text" x-model="q" @input.debounce.300ms="loadQueue(1)"
                                placeholder="Search Donor No, SO ID, Name, Mobile, Bank Code..."
                                class="w-full h-9 px-3 rounded-lg border border-slate-300 bg-white">
@@ -153,15 +153,17 @@
                             <option value="low">⚪ Low</option>
                         </select>
                     </div>
-                    <div class="lg:col-span-3 flex items-center gap-1.5">
-                        <select x-model="sortBy" @change="loadQueue(1)" class="flex-1 h-9 px-2.5 rounded-lg border border-slate-300 bg-white font-bold text-[#003d58]">
+                    <div class="lg:col-span-3">
+                        <select x-model="sortBy" @change="loadQueue(1)" class="w-full h-9 px-2.5 rounded-lg border border-slate-300 bg-white font-bold text-[#003d58]">
                             <option value="so_risk">Sort: 🎯 SO Risk Score (High → Low)</option>
                             <option value="donor_total">Sort: Σ Donor Total Risk Pts (High → Low)</option>
                             <option value="monthly">Sort: 💰 Monthly Amount (High → Low)</option>
                             <option value="delay">Sort: ⏳ Delay Months (High → Low)</option>
                         </select>
+                    </div>
+                    <div class="lg:col-span-1">
                         <button type="button" @click="resetFilters()" title="Reset all filters and return to page 1"
-                                class="h-9 px-2.5 rounded-lg border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-800 font-bold whitespace-nowrap transition">
+                                class="w-full h-9 px-2 rounded-lg border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-800 font-bold whitespace-nowrap transition">
                             Reset
                         </button>
                     </div>

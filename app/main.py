@@ -8768,8 +8768,10 @@ async def _query_so_delayed_rows(
         donor_totals AS (
             SELECT s.donor_no,
                    COUNT(*) AS donor_delayed_so_count,
+                   COALESCE(SUM(s.monthly_pay), 0) AS donor_delayed_monthly,
                    COALESCE(SUM(s.so_risk_score), 0) AS donor_raw_risk_pts,
                    COALESCE(dh.donor_healthy_so_count, 0) AS donor_healthy_so_count,
+                   COALESCE(dh.healthy_active_monthly, 0) AS donor_healthy_monthly,
                    ROUND(
                        CASE WHEN COALESCE(dh.total_active_monthly, 0) > 0
                             THEN :hd_pct * (dh.healthy_active_monthly / dh.total_active_monthly)
@@ -8784,8 +8786,10 @@ async def _query_so_delayed_rows(
         final_rows AS (
             SELECT s.*,
                    dt.donor_delayed_so_count,
+                   dt.donor_delayed_monthly,
                    dt.donor_raw_risk_pts,
                    dt.donor_healthy_so_count,
+                   dt.donor_healthy_monthly,
                    dt.donor_healthy_discount_pct,
                    dt.donor_total_risk_pts,
                    CASE
@@ -8885,6 +8889,8 @@ async def _query_so_delayed_rows(
         d = dict(r._mapping)
         d["monthly_pay"] = round(float(d["monthly_pay"] or 0), 3)
         d["total_delayed_bhd"] = round(d["monthly_pay"] * int(d.get("delay_months") or 0), 3)
+        d["donor_healthy_monthly"] = round(float(d.get("donor_healthy_monthly") or 0), 3)
+        d["donor_delayed_monthly"] = round(float(d.get("donor_delayed_monthly") or 0), 3)
         d["eff_mult"] = round(float(d.get("eff_mult") or 1.0), 2)
         d["donor_healthy_discount_pct"] = round(float(d.get("donor_healthy_discount_pct") or 0.0), 1)
         d["donation_start_date"] = d["donation_start_date"].isoformat() if d["donation_start_date"] else ""

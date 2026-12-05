@@ -153,13 +153,17 @@
                             <option value="low">⚪ Low</option>
                         </select>
                     </div>
-                    <div class="lg:col-span-3">
-                        <select x-model="sortBy" @change="loadQueue(1)" class="w-full h-9 px-2.5 rounded-lg border border-slate-300 bg-white font-bold text-[#003d58]">
+                    <div class="lg:col-span-3 flex items-center gap-1.5">
+                        <select x-model="sortBy" @change="loadQueue(1)" class="flex-1 h-9 px-2.5 rounded-lg border border-slate-300 bg-white font-bold text-[#003d58]">
                             <option value="so_risk">Sort: 🎯 SO Risk Score (High → Low)</option>
                             <option value="donor_total">Sort: Σ Donor Total Risk Pts (High → Low)</option>
                             <option value="monthly">Sort: 💰 Monthly Amount (High → Low)</option>
                             <option value="delay">Sort: ⏳ Delay Months (High → Low)</option>
                         </select>
+                        <button type="button" @click="resetFilters()" title="Reset all filters and return to page 1"
+                                class="h-9 px-2.5 rounded-lg border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-800 font-bold whitespace-nowrap transition">
+                            Reset
+                        </button>
                     </div>
                 </div>
             </section>
@@ -213,7 +217,8 @@
                                 <tr><td colspan="10" class="py-10 text-center text-slate-400 font-semibold">No delayed standing orders match your filters.</td></tr>
                             </template>
                             <template x-for="r in rows" :key="r.so_id">
-                                <tr @click="selectRow(r.so_id)"
+                                <tr :id="'so-row-' + r.so_id"
+                                    @click="selectRow(r.so_id)"
                                     :class="selectedSoId === r.so_id ? 'bg-[#fffaea] ring-2 ring-inset ring-[#d29535] shadow-xs' : 'hover:bg-[#fffaea]/60'"
                                     class="cursor-pointer transition">
                                     <td class="py-2.5 px-3 text-center">
@@ -306,6 +311,7 @@
                                                 <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/></svg>
                                             </a>
                                             <a :href="'/followup?donor_no=' + r.donor_no"
+                                               @click="selectRow(r.so_id)"
                                                class="px-2 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-[11px] font-bold transition"
                                                title="Open Full Donor Follow-up Profile">
                                                 ↗
@@ -356,6 +362,28 @@
                     <template x-if="activeRow && !activeRow.donor_tel2 && !activeRow.donor_mobile && !activeRow.donor_tel1">
                         <span class="text-[11px] text-rose-200 italic">No phone numbers registered</span>
                     </template>
+                </div>
+
+                <!-- Donor Standing Orders Summary Strip (Healthy vs Delayed) -->
+                <div class="flex flex-wrap items-center gap-1.5 mt-2 pt-2 border-t border-white/15" x-show="activeRow">
+                    <template x-if="activeRow && (activeRow.donor_healthy_so_count || 0) > 0">
+                        <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-500/25 border border-emerald-300/50 text-[11px] font-bold text-emerald-100">
+                            <span>🛡️</span>
+                            <span x-text="activeRow.donor_healthy_so_count + ' Healthy Active SO(s)'"></span>
+                            <span class="font-mono" x-text="'· ' + Number(activeRow.donor_healthy_monthly || 0).toFixed(3) + ' BD/mo'"></span>
+                            <span x-show="(activeRow.donor_healthy_discount_pct || 0) > 0" class="font-mono text-amber-200" x-text="'(-' + activeRow.donor_healthy_discount_pct + '%)'"></span>
+                        </span>
+                    </template>
+                    <template x-if="activeRow && !(activeRow.donor_healthy_so_count > 0)">
+                        <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-white/10 border border-white/20 text-[11px] font-semibold text-slate-200">
+                            No Healthy Active SOs
+                        </span>
+                    </template>
+                    <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-500/25 border border-amber-300/50 text-[11px] font-bold text-amber-100" x-show="activeRow">
+                        <span>⚠️</span>
+                        <span x-text="(activeRow?.donor_delayed_so_count || 1) + ' Delayed SO(s)'"></span>
+                        <span class="font-mono" x-text="'· ' + Number(activeRow?.donor_delayed_monthly || activeRow?.monthly_pay || 0).toFixed(3) + ' BD/mo'"></span>
+                    </span>
                 </div>
             </div>
             <button type="button" @click="modalOpen = false" class="p-1 rounded-lg hover:bg-white/15 shrink-0">✕</button>
@@ -468,16 +496,75 @@
 
             selectRow(soId) {
                 this.selectedSoId = soId;
-                try { sessionStorage.setItem('so_delayed_selected_id', String(soId)); } catch (e) {}
+                this.saveQueueState();
+            },
+
+            saveQueueState() {
+                try {
+                    sessionStorage.setItem('so_delayed_selected_id', String(this.selectedSoId || ''));
+                    sessionStorage.setItem('so_delayed_state_v1', JSON.stringify({
+                        soScope: this.soScope,
+                        bankCd: this.bankCd,
+                        riskTier: this.riskTier,
+                        sortBy: this.sortBy,
+                        q: this.q,
+                        page: this.page,
+                        selectedSoId: this.selectedSoId
+                    }));
+                    const u = new URLSearchParams();
+                    if (this.soScope && this.soScope !== 'active') u.set('so_scope', this.soScope);
+                    if (this.bankCd) u.set('bank_cd', this.bankCd);
+                    if (this.riskTier) u.set('risk_tier', this.riskTier);
+                    if (this.sortBy && this.sortBy !== 'so_risk') u.set('sort_by', this.sortBy);
+                    if (this.q && this.q.trim()) u.set('q', this.q.trim());
+                    if (this.page && this.page > 1) u.set('page', String(this.page));
+                    const qs = u.toString();
+                    window.history.replaceState({}, '', '/so-delayed' + (qs ? '?' + qs : ''));
+                } catch (e) {}
+            },
+
+            restoreQueueState() {
+                let targetPage = 1;
+                try {
+                    const savedRaw = sessionStorage.getItem('so_delayed_state_v1');
+                    if (savedRaw) {
+                        const st = JSON.parse(savedRaw);
+                        if (st.soScope) this.soScope = st.soScope;
+                        if (st.bankCd !== undefined) this.bankCd = st.bankCd;
+                        if (st.riskTier !== undefined) this.riskTier = st.riskTier;
+                        if (st.sortBy) this.sortBy = st.sortBy;
+                        if (st.q !== undefined) this.q = st.q;
+                        if (st.page && Number(st.page) >= 1) targetPage = Number(st.page);
+                        if (st.selectedSoId) this.selectedSoId = Number(st.selectedSoId);
+                    }
+                    const qs = new URLSearchParams(window.location.search);
+                    if (qs.has('so_scope')) this.soScope = qs.get('so_scope') || 'active';
+                    if (qs.has('bank_cd')) this.bankCd = qs.get('bank_cd') || '';
+                    if (qs.has('risk_tier')) this.riskTier = qs.get('risk_tier') || '';
+                    if (qs.has('sort_by')) this.sortBy = qs.get('sort_by') || 'so_risk';
+                    if (qs.has('q')) this.q = qs.get('q') || '';
+                    if (qs.has('page')) targetPage = Math.max(1, Number(qs.get('page') || 1));
+                } catch (e) {}
+                return targetPage;
+            },
+
+            async resetFilters() {
+                this.soScope = 'active';
+                this.bankCd = '';
+                this.riskTier = '';
+                this.sortBy = 'so_risk';
+                this.q = '';
+                this.selectedSoId = null;
+                await this.loadQueue(1);
             },
 
             async init() {
                 const qs = new URLSearchParams(window.location.search);
                 if (qs.get('directive_sent') === '1') {
                     this.showToast('✅ Action Directive sent successfully!', 'success');
-                    window.history.replaceState({}, '', '/so-delayed');
                 }
-                await this.loadQueue(1);
+                const restoredPage = this.restoreQueueState();
+                await this.loadQueue(restoredPage, true);
             },
 
             showToast(message, type = 'success') {
@@ -611,8 +698,9 @@
                 }
             },
 
-            async loadQueue(p = 1) {
+            async loadQueue(p = 1, scrollToSelected = false) {
                 this.page = Math.max(1, p);
+                this.saveQueueState();
                 this.loading = true;
                 try {
                     const params = new URLSearchParams({
@@ -634,11 +722,21 @@
                     if (data.risk_config) this.riskConfig = data.risk_config;
                     this.total = Number(data.total || 0);
                     this.totalPages = Number(data.total_pages || 1);
+                    if (this.page > this.totalPages) {
+                        this.page = this.totalPages;
+                        this.saveQueueState();
+                    }
                     if (!this.lookupsLoaded) {
                         this.banks = data.banks || [];
                         this.followResults = data.follow_results || [];
                         this.delayReasons = data.delay_reasons || [];
                         this.lookupsLoaded = true;
+                    }
+                    if (scrollToSelected && this.selectedSoId) {
+                        this.$nextTick(() => {
+                            const rowEl = document.getElementById('so-row-' + this.selectedSoId);
+                            if (rowEl) rowEl.scrollIntoView({ block: 'center', behavior: 'smooth' });
+                        });
                     }
                 } finally {
                     this.loading = false;

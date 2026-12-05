@@ -55,6 +55,12 @@
                 <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
                 <span>SO Operational Setup (إعدادات تشغيل الاستقطاعات)</span>
             </button>
+            <button type="button" @click="activeTab = 'so_deactivation'; if (!deactLoaded) loadDeactPreview()"
+                    :class="activeTab === 'so_deactivation' ? 'bg-rose-700 text-white shadow-xs' : 'bg-white text-rose-800 border border-rose-200 hover:bg-rose-50'"
+                    class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold transition">
+                <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636"/></svg>
+                <span>Deactivate Delayed SOs (إلغاء تنشيط المتأخرة)</span>
+            </button>
         </div>
 
         <!-- Toast Alert -->
@@ -389,6 +395,153 @@
                 </div>
             </div>
         </section>
+
+        <!-- TAB 4: Controlled Bulk Deactivation of Delayed Standing Orders (Preview -> Exclude -> Execute) -->
+        <section x-show="activeTab === 'so_deactivation'" x-cloak class="bg-white rounded-2xl border border-[#d7d3cb] shadow-2xs overflow-hidden">
+            <div class="px-5 py-4 bg-rose-50/70 border-b border-rose-200 flex flex-wrap items-center justify-between gap-3">
+                <div>
+                    <h2 class="text-sm font-bold text-rose-900">Deactivate Delayed Standing Orders — Management Preview &amp; Execution</h2>
+                    <p class="text-xs text-slate-600 mt-0.5">
+                        Lists Active Standing Orders exceeding each bank's <code>deactivate_delay_months</code> limit (configured in <a href="/lookups" class="underline font-bold text-[#003d58]">Lookup Tables → Banks</a>, default 6 months). Uncheck any SO to exclude it before execution.
+                    </p>
+                </div>
+                <a :href="deactExportUrl()" target="_blank"
+                   class="h-9 px-3.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-xs transition">
+                    <span>Export Preview (Excel)</span>
+                </a>
+            </div>
+
+            <div class="p-5 space-y-4">
+                <!-- Filter Controls -->
+                <div class="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end text-xs bg-[#faf8f2] p-3.5 rounded-xl border border-[#d7d3cb]">
+                    <div class="sm:col-span-4">
+                        <label class="block font-bold text-[#003d58] mb-1">Bank (Auto-Deactivate Enabled)</label>
+                        <select x-model="deactFilter.bank_cd" @change="loadDeactPreview()" class="w-full h-9 px-2.5 rounded-lg border border-slate-300 bg-white font-semibold">
+                            <option value="">All Auto-Deactivate Banks</option>
+                            <template x-for="b in deactBanks" :key="b.bank_cd">
+                                <option :value="b.bank_cd" x-text="b.bank_name + ' (Limit > ' + b.deactivate_delay_months + 'm · ' + b.eligible_count + ' SO)'"></option>
+                            </template>
+                        </select>
+                    </div>
+                    <div class="sm:col-span-3">
+                        <label class="block font-bold text-[#003d58] mb-1">Override Delay Limit (Optional)</label>
+                        <input type="number" min="1" max="120" x-model="deactFilter.override_months" placeholder="Use Bank Limit (default 6m)"
+                               class="w-full h-9 px-2.5 rounded-lg border border-slate-300 bg-white font-mono">
+                    </div>
+                    <div class="sm:col-span-3">
+                        <label class="block font-bold text-[#003d58] mb-1">Exclude Followed-up in Last (Days)</label>
+                        <input type="number" min="0" max="365" x-model.number="deactFilter.exclude_recent_fu_days" placeholder="0 = Include All"
+                               class="w-full h-9 px-2.5 rounded-lg border border-slate-300 bg-white font-mono">
+                    </div>
+                    <div class="sm:col-span-2">
+                        <button type="button" @click="loadDeactPreview()" :disabled="deactLoading"
+                                class="w-full h-9 rounded-lg bg-[#003d58] hover:bg-[#004f72] text-white font-bold transition">
+                            <span x-text="deactLoading ? 'Loading...' : 'Preview'"></span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Summary Strip -->
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                    <div class="p-3 rounded-xl bg-rose-50 border border-rose-200">
+                        <div class="text-[10px] font-bold text-rose-700 uppercase">Selected / Eligible SOs</div>
+                        <div class="text-lg font-extrabold font-mono text-rose-900 mt-0.5">
+                            <span x-text="deactSelectedIds.length.toLocaleString()"></span>
+                            <span class="text-xs font-semibold text-rose-600">/ <span x-text="(deactSummary.total_sos || 0).toLocaleString()"></span></span>
+                        </div>
+                    </div>
+                    <div class="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                        <div class="text-[10px] font-bold text-slate-500 uppercase">Unique Donors</div>
+                        <div class="text-lg font-extrabold font-mono text-[#003d58] mt-0.5" x-text="(deactSummary.total_donors || 0).toLocaleString()"></div>
+                    </div>
+                    <div class="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                        <div class="text-[10px] font-bold text-slate-500 uppercase">Banks Affected</div>
+                        <div class="text-lg font-extrabold font-mono text-[#003d58] mt-0.5" x-text="(deactSummary.total_banks || 0).toLocaleString()"></div>
+                    </div>
+                    <div class="p-3 rounded-xl bg-amber-50 border border-amber-200">
+                        <div class="text-[10px] font-bold text-amber-800 uppercase">Monthly BHD Affected</div>
+                        <div class="text-lg font-extrabold font-mono text-amber-900 mt-0.5" x-text="Number(deactSummary.total_monthly_bhd || 0).toLocaleString(undefined, {minimumFractionDigits: 3, maximumFractionDigits: 3}) + ' BD'"></div>
+                    </div>
+                </div>
+
+                <!-- Execution Action Bar -->
+                <div class="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-xl bg-rose-50/60 border border-rose-200 text-xs">
+                    <div class="flex-1 min-w-[240px]">
+                        <label class="block text-[11px] font-bold text-rose-900 mb-1">Deactivation Reason (Archived in History)</label>
+                        <input type="text" x-model="deactReason" maxlength="160"
+                               class="w-full h-9 px-3 rounded-lg border border-rose-300 bg-white font-semibold">
+                    </div>
+                    <div class="flex items-center gap-2 pt-4 sm:pt-0">
+                        <button type="button" @click="toggleSelectAllDeact()"
+                                class="h-9 px-3 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 font-bold text-slate-700">
+                            <span x-text="deactSelectedIds.length === deactRows.length && deactRows.length > 0 ? 'Unselect All' : 'Select All'"></span>
+                        </button>
+                        <button type="button" @click="executeDeactivation()" :disabled="deactExecuting || deactSelectedIds.length === 0"
+                                class="h-9 px-5 rounded-lg bg-rose-600 hover:bg-rose-700 disabled:opacity-45 text-white font-extrabold shadow-xs transition">
+                            <span x-text="deactExecuting ? 'Deactivating...' : ('Deactivate Selected (' + deactSelectedIds.length + ')')"></span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Preview Table -->
+                <div class="overflow-x-auto border border-slate-200 rounded-xl max-h-[460px] overflow-y-auto">
+                    <table class="w-full text-xs text-left border-collapse">
+                        <thead class="bg-[#003d58] text-white sticky top-0 z-10">
+                            <tr>
+                                <th class="py-2.5 px-3 text-center w-10">
+                                    <input type="checkbox" :checked="deactRows.length > 0 && deactSelectedIds.length === deactRows.length" @change="toggleSelectAllDeact()" class="w-3.5 h-3.5 accent-rose-600">
+                                </th>
+                                <th class="py-2.5 px-3 text-center">SO ID</th>
+                                <th class="py-2.5 px-3">Donor &amp; Mobile</th>
+                                <th class="py-2.5 px-3">Bank</th>
+                                <th class="py-2.5 px-3 text-center">Limit</th>
+                                <th class="py-2.5 px-3 text-center">Delay</th>
+                                <th class="py-2.5 px-3 text-right">Monthly (BD)</th>
+                                <th class="py-2.5 px-3 text-center">Last Paid</th>
+                                <th class="py-2.5 px-3">Last Follow-up</th>
+                                <th class="py-2.5 px-3 text-center">History</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-100">
+                            <template x-if="deactLoading">
+                                <tr><td colspan="10" class="py-10 text-center text-slate-400 font-semibold">Loading eligible delayed Standing Orders...</td></tr>
+                            </template>
+                            <template x-if="!deactLoading && deactRows.length === 0">
+                                <tr><td colspan="10" class="py-10 text-center text-emerald-700 font-bold">No Active Standing Orders currently exceed the selected bank delay limit.</td></tr>
+                            </template>
+                            <template x-for="r in deactRows" :key="r.so_id">
+                                <tr :class="deactSelectedIds.includes(r.so_id) ? 'bg-rose-50/40' : 'opacity-60 hover:bg-slate-50'" class="transition">
+                                    <td class="py-2 px-3 text-center">
+                                        <input type="checkbox" :checked="deactSelectedIds.includes(r.so_id)" @change="toggleDeactRow(r.so_id)" class="w-3.5 h-3.5 accent-rose-600">
+                                    </td>
+                                    <td class="py-2 px-3 text-center font-mono font-extrabold text-blue-900" x-text="'#' + r.so_id"></td>
+                                    <td class="py-2 px-3">
+                                        <div class="font-bold text-[#003d58]"><span class="font-mono text-slate-500" x-text="'#' + r.donor_no"></span> <span x-text="r.donor_ename"></span></div>
+                                        <div class="text-[10px] font-mono text-slate-500" x-text="r.mobile || '—'"></div>
+                                    </td>
+                                    <td class="py-2 px-3 font-semibold text-slate-700" x-text="r.bank_name"></td>
+                                    <td class="py-2 px-3 text-center font-mono text-slate-600" x-text="'> ' + r.bank_limit_months + 'm'"></td>
+                                    <td class="py-2 px-3 text-center font-mono font-extrabold text-rose-700" x-text="r.delay_months + ' mos'"></td>
+                                    <td class="py-2 px-3 text-right font-mono font-bold text-[#003d58]" x-text="Number(r.monthly_pay || 0).toFixed(3)"></td>
+                                    <td class="py-2 px-3 text-center font-mono text-slate-600" x-text="r.last_paid_month || 'Never'"></td>
+                                    <td class="py-2 px-3">
+                                        <span x-show="r.last_call_date" class="font-mono text-[11px] font-bold text-slate-700" x-text="r.last_call_date + (r.last_call_result ? ' · ' + r.last_call_result : '')"></span>
+                                        <span x-show="!r.last_call_date" class="text-[11px] italic text-slate-400">No follow up</span>
+                                    </td>
+                                    <td class="py-2 px-3 text-center">
+                                        <button type="button" @click="window.erpOpenSoHistory(r.so_id)"
+                                                class="w-7 h-7 rounded-lg border border-sky-300 bg-sky-50 text-[#003d58] hover:bg-[#003d58] hover:text-white transition inline-flex items-center justify-center"
+                                                title="Standing Order History / السجل التاريخي للاستقطاع">
+                                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                                        </button>
+                                    </td>
+                                </tr>
+                            </template>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
     </div>
 
     <script>
@@ -398,6 +551,15 @@
                 saving: false,
                 savingSo: false,
                 savingSetup: false,
+                deactLoaded: false,
+                deactLoading: false,
+                deactExecuting: false,
+                deactBanks: [],
+                deactRows: [],
+                deactSelectedIds: [],
+                deactSummary: { total_sos: 0, total_donors: 0, total_banks: 0, total_monthly_bhd: 0 },
+                deactFilter: { bank_cd: '', override_months: '', exclude_recent_fu_days: 0 },
+                deactReason: 'Exceeded bank maximum delay months limit',
                 toast: { message: '', type: 'success' },
                 config: {
                     weight_monetary: 35,
@@ -485,6 +647,10 @@
                     const qs = new URLSearchParams(window.location.search);
                     if (qs.get('tab') === 'so_risk_rule') this.activeTab = 'so_risk_rule';
                     else if (qs.get('tab') === 'so_setup') this.activeTab = 'so_setup';
+                    else if (qs.get('tab') === 'so_deactivation') {
+                        this.activeTab = 'so_deactivation';
+                        this.loadDeactPreview();
+                    }
                     const [r1, r2, r3] = await Promise.all([
                         fetch('/api/settings/risk-config'),
                         fetch('/api/settings/so-risk-config'),
@@ -560,6 +726,81 @@
                         this.showToast(data.message || 'SO Operational Setup saved!', 'success');
                     } finally {
                         this.savingSetup = false;
+                    }
+                },
+
+                deactExportUrl() {
+                    const p = new URLSearchParams();
+                    if (this.deactFilter.bank_cd) p.set('bank_cd', this.deactFilter.bank_cd);
+                    if (this.deactFilter.override_months) p.set('override_months', this.deactFilter.override_months);
+                    if (this.deactFilter.exclude_recent_fu_days) p.set('exclude_recent_fu_days', this.deactFilter.exclude_recent_fu_days);
+                    return '/api/settings/so-deactivation/export-xlsx?' + p.toString();
+                },
+
+                async loadDeactPreview() {
+                    this.deactLoading = true;
+                    try {
+                        const p = new URLSearchParams();
+                        if (this.deactFilter.bank_cd) p.set('bank_cd', this.deactFilter.bank_cd);
+                        if (this.deactFilter.override_months) p.set('override_months', this.deactFilter.override_months);
+                        if (this.deactFilter.exclude_recent_fu_days) p.set('exclude_recent_fu_days', this.deactFilter.exclude_recent_fu_days);
+                        const res = await fetch('/api/settings/so-deactivation/preview?' + p.toString());
+                        if (res.ok) {
+                            const data = await res.json();
+                            this.deactBanks = data.banks || [];
+                            this.deactRows = data.rows || [];
+                            this.deactSummary = data.summary || { total_sos: 0, total_donors: 0, total_banks: 0, total_monthly_bhd: 0 };
+                            this.deactSelectedIds = this.deactRows.map(r => r.so_id);
+                            this.deactLoaded = true;
+                        }
+                    } finally {
+                        this.deactLoading = false;
+                    }
+                },
+
+                toggleDeactRow(soId) {
+                    const idx = this.deactSelectedIds.indexOf(soId);
+                    if (idx === -1) this.deactSelectedIds.push(soId);
+                    else this.deactSelectedIds.splice(idx, 1);
+                },
+
+                toggleSelectAllDeact() {
+                    if (this.deactSelectedIds.length === this.deactRows.length) {
+                        this.deactSelectedIds = [];
+                    } else {
+                        this.deactSelectedIds = this.deactRows.map(r => r.so_id);
+                    }
+                },
+
+                async executeDeactivation() {
+                    if (!this.deactSelectedIds.length) return;
+                    const ok = await window.erpConfirm(
+                        `Are you sure you want to deactivate ${this.deactSelectedIds.length} Standing Order(s)?\n` +
+                        `هل أنت متأكد من إلغاء تنشيط عدد (${this.deactSelectedIds.length}) استقطاع متأخر وأرشفتها في سجل الإيقاف؟\n\n` +
+                        `Reason: ${this.deactReason}`,
+                        'warning',
+                        'Confirm Bulk Deactivation · تأكيد إلغاء التنشيط الجماعي'
+                    );
+                    if (!ok) return;
+                    this.deactExecuting = true;
+                    try {
+                        const res = await fetch('/api/settings/so-deactivation/execute', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({
+                                so_ids: this.deactSelectedIds,
+                                reason: this.deactReason
+                            })
+                        });
+                        const data = await res.json();
+                        if (!res.ok) {
+                            this.showToast(data.detail || 'Error executing deactivation.', 'error');
+                            return;
+                        }
+                        this.showToast(data.message || 'Deactivation completed!', 'success');
+                        await this.loadDeactPreview();
+                    } finally {
+                        this.deactExecuting = false;
                     }
                 }
             };

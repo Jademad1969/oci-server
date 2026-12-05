@@ -7130,6 +7130,216 @@ async def get_cash_risk_config_api(db: AsyncSession = Depends(get_db)):
     return await _fetch_cash_risk_config(db)
 
 
+class SoBulkDeactivateSchema(BaseModel):
+    so_ids: list[int]
+    reason: str = "Exceeded bank maximum delay months limit"
+
+
+async def _query_so_deactivation_candidates(
+    db: AsyncSession,
+    bank_cd: Optional[int] = None,
+    override_months: Optional[int] = None,
+    exclude_recent_fu_days: int = 0,
+):
+    where = [
+        "s.status_no = 1",
+        "b.run_deactivate_delayed_so = 1",
+    ]
+    params: dict[str, Any] = {}
+    if bank_cd:
+        where.append("s.bank2_cd = :bcd")
+        params["bcd"] = int(bank_cd)
+
+    if override_months is not None and int(override_months) > 0:
+        where.append("s.actual_delay_months > :ovr_m")
+        params["ovr_m"] = int(override_months)
+    else:
+        where.append("s.actual_delay_months > COALESCE(b.deactivate_delay_months, 6)")
+
+    if exclude_recent_fu_days and int(exclude_recent_fu_days) > 0:
+        params["fu_days"] = int(exclude_recent_fu_days)
+        where.append("""
+            NOT EXISTS (
+                SELECT 1 FROM donor_item_followup f
+                WHERE f.so_id = s.so_id AND f.call_date >= CURRENT_DATE - (:fu_days * INTERVAL '1 day')
+            )
+            AND NOT EXISTS (
+                SELECT 1 FROM donor_followup df
+                WHERE df.donor_no = s.donor_no AND df.call_date >= CURRENT_DATE - (:fu_days * INTERVAL '1 day')
+            )
+        """)
+
+    sql = text(f"""
+        WITH so_fu AS (
+            SELECT DISTINCT ON (f.so_id)
+                   f.so_id,
+                   COALESCE(TO_CHAR(f.call_date, 'YYYY-MM-DD'), '') AS last_call_date,
+                   COALESCE(NULLIF(TRIM(r.result_enm), ''), r.result_nm, '') AS last_call_result
+            FROM donor_item_followup f
+            LEFT JOIN lkp_follow_results r ON r.result_cd = f.call_result_cd
+            ORDER BY f.so_id, f.call_date DESC, f.trans_id DESC
+        )
+        SELECT s.so_id,
+               s.donor_no,
+               COALESCE(NULLIF(TRIM(s.donor_ename), ''), s.donor_name, '') AS donor_ename,
+               COALESCE(s.donor_name, '') AS donor_name,
+               COALESCE(NULLIF(TRIM(s.donor_tel2), ''), NULLIF(TRIM(s.donor_mobile), ''), NULLIF(TRIM(s.donor_tel1), ''), '') AS mobile,
+               s.bank2_cd AS bank_cd,
+               COALESCE(NULLIF(TRIM(b.bank_e_desc), ''), b.bank_desc, '') AS bank_name,
+               COALESCE(b.deactivate_delay_months, 6) AS bank_limit_months,
+               s.monthly_pay::float8 AS monthly_pay,
+               s.actual_delay_months AS delay_months,
+               COALESCE(TO_CHAR(s.last_paid_month, 'YYYY-MM'), '') AS last_paid_month,
+               COALESCE(s.paid_installments_count, 0) AS paid_count,
+               COALESCE(sf.last_call_date, TO_CHAR(s.last_call_date, 'YYYY-MM-DD'), '') AS last_call_date,
+               COALESCE(NULLIF(sf.last_call_result, ''), NULLIF(s.last_followup_result, 'No Follow-up'), '') AS last_call_result
+        FROM vw_standing_orders_summary s
+        JOIN lkp_banks b ON b.bank_cd = s.bank2_cd
+        LEFT JOIN so_fu sf ON sf.so_id = s.so_id
+        WHERE {' AND '.join(where)}
+        ORDER BY s.actual_delay_months DESC, s.monthly_pay DESC, s.so_id ASC
+    """)
+    res = await db.execute(sql, params)
+    rows = []
+    for r in res.fetchall():
+        d = dict(r._mapping)
+        d["monthly_pay"] = round(float(d["monthly_pay"] or 0), 3)
+        rows.append(d)
+    return rows
+
+
+@app.get("/api/settings/so-deactivation/preview")
+async def so_deactivation_preview_api(
+    bank_cd: Optional[int] = None,
+    override_months: Optional[int] = None,
+    exclude_recent_fu_days: int = 0,
+    db: AsyncSession = Depends(get_db),
+):
+    banks_res = await db.execute(text("""
+        SELECT b.bank_cd,
+               COALESCE(NULLIF(TRIM(b.bank_e_desc), ''), b.bank_desc) AS bank_name,
+               COALESCE(b.deactivate_delay_months, 6) AS deactivate_delay_months,
+               COUNT(s.so_id) FILTER (WHERE s.status_no = 1 AND s.actual_delay_months > COALESCE(b.deactivate_delay_months, 6)) AS eligible_count
+        FROM lkp_banks b
+        LEFT JOIN vw_standing_orders_summary s ON s.bank2_cd = b.bank_cd
+        WHERE b.run_deactivate_delayed_so = 1
+        GROUP BY b.bank_cd, b.bank_e_desc, b.bank_desc, b.deactivate_delay_months
+        ORDER BY eligible_count DESC, b.bank_cd ASC
+    """))
+    banks = [dict(r._mapping) for r in banks_res.fetchall()]
+
+    rows = await _query_so_deactivation_candidates(
+        db,
+        bank_cd=bank_cd,
+        override_months=override_months,
+        exclude_recent_fu_days=exclude_recent_fu_days,
+    )
+    unique_donors = len({r["donor_no"] for r in rows})
+    unique_banks = len({r["bank_cd"] for r in rows})
+    total_monthly = round(sum(float(r["monthly_pay"] or 0) for r in rows), 3)
+
+    return {
+        "banks": banks,
+        "summary": {
+            "total_sos": len(rows),
+            "total_donors": unique_donors,
+            "total_banks": unique_banks,
+            "total_monthly_bhd": total_monthly,
+        },
+        "rows": rows,
+    }
+
+
+@app.get("/api/settings/so-deactivation/export-xlsx")
+async def so_deactivation_export_xlsx_api(
+    bank_cd: Optional[int] = None,
+    override_months: Optional[int] = None,
+    exclude_recent_fu_days: int = 0,
+    db: AsyncSession = Depends(get_db),
+):
+    rows = await _query_so_deactivation_candidates(
+        db,
+        bank_cd=bank_cd,
+        override_months=override_months,
+        exclude_recent_fu_days=exclude_recent_fu_days,
+    )
+    headers = [
+        "SO ID", "Donor No", "Donor Name", "Mobile", "Bank",
+        "Bank Limit (Mos)", "Actual Delay (Mos)", "Monthly (BHD)",
+        "Last Paid", "Paid Months", "Last Follow-up", "Last Result"
+    ]
+    excel_rows = [
+        [
+            r["so_id"], r["donor_no"], r["donor_ename"], r["mobile"], r["bank_name"],
+            r["bank_limit_months"], r["delay_months"], r["monthly_pay"],
+            r["last_paid_month"] or "Never", r["paid_count"],
+            r["last_call_date"] or "Never", r["last_call_result"] or ""
+        ]
+        for r in rows
+    ]
+    return _build_excel_response(
+        "SO Deactivation Preview",
+        headers,
+        excel_rows,
+        f"so_deactivation_preview_{date.today().isoformat()}.xlsx",
+    )
+
+
+@app.post("/api/settings/so-deactivation/execute")
+async def so_deactivation_execute_api(
+    payload: SoBulkDeactivateSchema,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+):
+    clean_ids = sorted({int(x) for x in (payload.so_ids or []) if int(x) > 0})
+    if not clean_ids:
+        raise HTTPException(status_code=400, detail="Please select at least one Standing Order to deactivate.")
+    uname = (request.state.user or {}).get("username") or "ADMIN"
+    reason_txt = (payload.reason or "Exceeded bank maximum delay months limit").strip()
+    full_reason = f"{reason_txt} [By: {uname}]"[:200]
+
+    sel_res = await db.execute(text("""
+        SELECT s.so_id, s.donor_no, s.item_no, s.donation_start_date, s.bank2_cd, s.actual_delay_months
+        FROM vw_standing_orders_summary s
+        WHERE s.so_id = ANY(:ids) AND s.status_no = 1
+    """), {"ids": clean_ids})
+    targets = [dict(r._mapping) for r in sel_res.fetchall()]
+    if not targets:
+        raise HTTPException(status_code=400, detail="None of the selected Standing Orders are currently Active.")
+
+    for t in targets:
+        sid = int(t["so_id"])
+        await db.execute(text("UPDATE donor_item SET status_no = 2, deactive_date = CURRENT_DATE WHERE so_id = :sid AND status_no = 1"), {"sid": sid})
+        await db.execute(text("""
+            INSERT INTO donor_item_deactiv_hist (so_id, donor_no, item_no, donation_start_date, delay_month, deactive_date, bank_cd, deactive_reason)
+            VALUES (:so_id, :donor_no, CAST(:item_no AS SMALLINT), :start_date, :delay_m, CURRENT_DATE, :bank_cd, :reason)
+        """), {
+            "so_id": sid,
+            "donor_no": int(t["donor_no"]),
+            "item_no": str(t["item_no"] or "1"),
+            "start_date": t["donation_start_date"],
+            "delay_m": int(t["actual_delay_months"] or 0),
+            "bank_cd": int(t["bank2_cd"]),
+            "reason": full_reason,
+        })
+        await db.execute(text("""
+            INSERT INTO donor_item_actdeact_trns (so_id, donor_no, item_no, start_date, trans_type)
+            VALUES (:so_id, :donor_no, CAST(:item_no AS INT), :start_date, 2)
+        """), {
+            "so_id": sid,
+            "donor_no": int(t["donor_no"]),
+            "item_no": str(t["item_no"] or "1"),
+            "start_date": t["donation_start_date"],
+        })
+
+    await db.commit()
+    return {
+        "status": "success",
+        "deactivated_count": len(targets),
+        "message": f"Successfully deactivated {len(targets)} delayed Standing Order(s) and archived in donor_item_deactiv_hist."
+    }
+
+
 @app.post("/api/settings/risk-config")
 async def save_cash_risk_config_api(payload: CashRiskConfigSchema, request: Request, db: AsyncSession = Depends(get_db)):
     total_w = payload.weight_monetary + payload.weight_frequency + payload.weight_recency + payload.weight_followup
@@ -8248,6 +8458,33 @@ async def notifications_summary_api(request: Request, db: AsyncSession = Depends
                 "tone": "amber",
             })
 
+    if perms.get("system_settings", "none") != "none":
+        deact_res = await db.execute(text("""
+            SELECT COALESCE(NULLIF(TRIM(b.bank_e_desc), ''), b.bank_desc) AS bank_name,
+                   COALESCE(b.deactivate_delay_months, 6) AS delay_limit,
+                   COUNT(*) AS cnt
+            FROM vw_standing_orders_summary s
+            JOIN lkp_banks b ON b.bank_cd = s.bank2_cd
+            WHERE s.status_no = 1
+              AND b.run_deactivate_delayed_so = 1
+              AND s.actual_delay_months > COALESCE(b.deactivate_delay_months, 6)
+            GROUP BY b.bank_cd, b.bank_e_desc, b.bank_desc, b.deactivate_delay_months
+            ORDER BY cnt DESC
+        """))
+        bank_alerts = [dict(r._mapping) for r in deact_res.fetchall()]
+        total_over_limit = sum(int(x["cnt"]) for x in bank_alerts)
+        if total_over_limit > 0:
+            bank_summary = ", ".join(f"{x['bank_name']} ({x['cnt']})" for x in bank_alerts[:5])
+            if len(bank_alerts) > 5:
+                bank_summary += f" +{len(bank_alerts) - 5} more"
+            radar_cards.insert(0, {
+                "key": "so_deactivation_due",
+                "title": f"{total_over_limit:,} Active SOs exceeded bank deactivation delay limit",
+                "subtitle": f"Banks: {bank_summary}",
+                "url": "/settings?tab=so_deactivation",
+                "tone": "rose",
+            })
+
     if perms.get("cash_followup", "none") != "none" or perms.get("cash_reports", "none") != "none":
         radar_cards.append({
             "key": "cash_risk_radar",
@@ -8795,8 +9032,9 @@ LOOKUP_REGISTRY: dict[str, dict[str, Any]] = {
             {"name": "fawri_keywords", "label": "SO Fawri / Cash Keywords", "type": "str", "default": "FAWRI,CASH,BENEFIT", "in_table": False},
             {"name": "bnkstmnt_code_type", "label": "SO Statement Code Type", "type": "select", "default": 1, "in_table": False,
              "options": [{"value": 1, "label": "1 - Standard SO Code"}, {"value": 2, "label": "2 - Alt / Custom Code"}]},
-            {"name": "run_deactivate_delayed_so", "label": "SO Auto Deactivate Delayed", "type": "select", "default": 1, "required": True, "in_table": False,
-             "options": [{"value": 1, "label": "Yes (1)"}, {"value": 0, "label": "No (0)"}]},
+            {"name": "run_deactivate_delayed_so", "label": "SO Auto Deactivate Delayed", "type": "select", "default": 1, "required": True, "in_table": True,
+             "options": [{"value": 1, "label": "Yes (1)"}, {"value": 2, "label": "No (2)"}]},
+            {"name": "deactivate_delay_months", "label": "Deactivate Delay Limit (Mos)", "type": "int", "default": 6, "required": True, "in_table": True},
             {"name": "auto_so_based_code", "label": "Auto SO Code", "type": "select", "default": 1, "required": True, "in_table": False,
              "options": [{"value": 1, "label": "Yes (1)"}, {"value": 0, "label": "No (0)"}]},
         ],

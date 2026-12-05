@@ -2160,7 +2160,7 @@ async def _fetch_single_followup_donor(db: AsyncSession, donor_no: Optional[int]
 
         r_info = _compute_so_risk_score(
             monthly_val=float(it.get("monthly_pay") or 0),
-            delay_months=int(it.get("delay_months") or 0),
+            delay_months=int(it.get("virtual_delay_months") or 0) if int(it.get("status_no") or 1) == 2 else int(it.get("delay_months") or 0),
             paid_months=p_cnt,
             status_no=int(it.get("status_no") or 1),
             last_fu_iso=eff_fu.get("call_date") if eff_fu else None,
@@ -2324,9 +2324,13 @@ def _compute_so_risk_score(
     else:
         s_monthly = 0
 
-    # 2. Delay Months sub-score (0-100, peak win-back urgency 3-6m)
-    if 3 <= delay_months <= 6:
+    # 2. Delay Months sub-score (0-100, peak win-back urgency 5-6m=100, 4m=90, 3m=80)
+    if 5 <= delay_months <= 6:
         s_delay = 100
+    elif delay_months == 4:
+        s_delay = 90
+    elif delay_months == 3:
+        s_delay = 80
     elif 7 <= delay_months <= 12:
         s_delay = 85
     elif 13 <= delay_months <= 24:
@@ -2532,7 +2536,9 @@ async def get_followup_screen_data(
                                    WHEN sb.monthly_pay > 0    THEN 20
                                    ELSE 0 END)
                                + :wd * (CASE
-                                   WHEN sb.delay_months BETWEEN 3 AND 6   THEN 100
+                                   WHEN sb.delay_months BETWEEN 5 AND 6   THEN 100
+                                   WHEN sb.delay_months = 4               THEN 90
+                                   WHEN sb.delay_months = 3               THEN 80
                                    WHEN sb.delay_months BETWEEN 7 AND 12  THEN 85
                                    WHEN sb.delay_months BETWEEN 13 AND 24 THEN 65
                                    WHEN sb.delay_months BETWEEN 1 AND 2   THEN 45
@@ -8345,7 +8351,9 @@ async def _query_so_delayed_rows(
                                WHEN sb.monthly_pay > 0    THEN 20
                                ELSE 0 END)
                            + :wd * (CASE
-                               WHEN sb.delay_months BETWEEN 3 AND 6   THEN 100
+                               WHEN sb.delay_months BETWEEN 5 AND 6   THEN 100
+                               WHEN sb.delay_months = 4               THEN 90
+                               WHEN sb.delay_months = 3               THEN 80
                                WHEN sb.delay_months BETWEEN 7 AND 12  THEN 85
                                WHEN sb.delay_months BETWEEN 13 AND 24 THEN 65
                                WHEN sb.delay_months BETWEEN 1 AND 2   THEN 45
@@ -8453,13 +8461,13 @@ async def _query_so_delayed_rows(
     where_sql = " AND ".join(where_clauses)
     sb = (sort_by or "so_risk").strip().lower()
     if sb == "donor_total":
-        order_sql = "ORDER BY donor_total_risk_pts DESC, donor_no ASC, so_risk_score DESC, delay_months DESC"
+        order_sql = "ORDER BY donor_total_risk_pts DESC, donor_no ASC, so_risk_score DESC, (monthly_pay * delay_months) DESC, delay_months DESC"
     elif sb == "monthly":
-        order_sql = "ORDER BY monthly_pay DESC, so_risk_score DESC, delay_months DESC"
+        order_sql = "ORDER BY monthly_pay DESC, (monthly_pay * delay_months) DESC, so_risk_score DESC, delay_months DESC"
     elif sb == "delay":
-        order_sql = "ORDER BY delay_months DESC, so_risk_score DESC, monthly_pay DESC"
+        order_sql = "ORDER BY delay_months DESC, (monthly_pay * delay_months) DESC, so_risk_score DESC, monthly_pay DESC"
     else:
-        order_sql = "ORDER BY so_risk_score DESC, donor_total_risk_pts DESC, monthly_pay DESC, delay_months DESC"
+        order_sql = "ORDER BY so_risk_score DESC, (monthly_pay * delay_months) DESC, donor_total_risk_pts DESC, monthly_pay DESC, delay_months DESC"
 
     kpi_res = await db.execute(text(f"""
         {cte_sql}
@@ -8494,6 +8502,7 @@ async def _query_so_delayed_rows(
     for r in rows_res.fetchall():
         d = dict(r._mapping)
         d["monthly_pay"] = round(float(d["monthly_pay"] or 0), 3)
+        d["total_delayed_bhd"] = round(d["monthly_pay"] * int(d.get("delay_months") or 0), 3)
         d["eff_mult"] = round(float(d.get("eff_mult") or 1.0), 2)
         d["donor_healthy_discount_pct"] = round(float(d.get("donor_healthy_discount_pct") or 0.0), 1)
         d["donation_start_date"] = d["donation_start_date"].isoformat() if d["donation_start_date"] else ""

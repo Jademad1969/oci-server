@@ -240,7 +240,11 @@
                                               x-text="r.status_no === 1 ? 'Active' : 'Inactive'"></span>
                                     </td>
                                     <td class="py-2.5 px-3 font-semibold text-slate-700" x-text="r.bank_name || '—'"></td>
-                                    <td class="py-2.5 px-3 text-right font-mono font-extrabold text-[#003d58]" x-text="Number(r.monthly_pay || 0).toFixed(3)"></td>
+                                    <td class="py-2.5 px-3 text-right">
+                                        <div class="font-mono font-extrabold text-[#003d58]" x-text="Number(r.monthly_pay || 0).toFixed(3)"></div>
+                                        <div class="text-[10px] font-mono font-bold text-rose-700"
+                                             x-text="Number(r.total_delayed_bhd ?? ((r.monthly_pay || 0) * (r.delay_months || 0))).toLocaleString(undefined, {maximumFractionDigits: 3}) + ' BD total'"></div>
+                                    </td>
                                     <td class="py-2.5 px-3 text-center">
                                         <div class="font-mono font-extrabold text-rose-700" x-text="r.delay_months + ' mos'"></div>
                                         <div class="text-[10px] font-mono text-slate-500" x-text="r.last_paid_month ? r.last_paid_month.slice(0, 7) : 'Never'"></div>

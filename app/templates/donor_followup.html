@@ -99,9 +99,15 @@
                     </button>
                 </div>
 
+                <a href="/api/followup/export-xlsx" target="_blank"
+                   class="h-9 bg-emerald-700 hover:bg-emerald-800 text-white px-3.5 rounded-lg text-xs font-bold shadow-xs transition flex items-center gap-1.5 whitespace-nowrap"
+                   title="Export Follow-up Report as Excel (.xlsx)">
+                    <span>Excel (.xlsx)</span>
+                </a>
                 <a href="/api/followup/export-csv" target="_blank"
-                   class="h-9 bg-emerald-700 hover:bg-emerald-800 text-white px-4 rounded-lg text-xs font-bold shadow-xs transition flex items-center gap-1.5 whitespace-nowrap">
-                    <span>Export Follow-up Report (Excel / CSV)</span>
+                   class="h-9 bg-white hover:bg-slate-50 text-emerald-800 border border-emerald-300 px-3 rounded-lg text-xs font-bold shadow-xs transition flex items-center gap-1.5 whitespace-nowrap"
+                   title="Export Follow-up Report as CSV">
+                    <span>CSV</span>
                 </a>
             </div>
         </div>
@@ -289,10 +295,11 @@
                         <span>Save Contact &amp; Address</span>
                     </button>
 
-                    <button @click="openWhatsApp()"
-                            class="h-8 bg-emerald-600 hover:bg-emerald-700 text-white px-3.5 rounded-lg text-xs font-bold shadow-xs transition inline-flex items-center gap-1.5 whitespace-nowrap">
-                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"/></svg>
-                        <span>Send WhatsApp (+973)</span>
+                    <button type="button" @click="openWhatsApp()"
+                            title="Send WhatsApp Message / إرسال رسالة واتساب"
+                            aria-label="Send WhatsApp Message"
+                            class="w-9 h-8 bg-[#25D366] hover:bg-[#1ebe5d] text-white rounded-lg shadow-xs transition inline-flex items-center justify-center">
+                        <svg class="w-4 h-4 fill-current" viewBox="0 0 24 24"><path d="M20.52 3.48A11.86 11.86 0 0012.06 0C5.49 0 .14 5.35.14 11.92c0 2.1.55 4.15 1.59 5.96L0 24l6.29-1.65a11.87 11.87 0 005.77 1.47h.01c6.57 0 11.92-5.35 11.92-11.92 0-3.18-1.24-6.18-3.47-8.42zM12.06 21.8h-.01a9.89 9.89 0 01-5.04-1.38l-.36-.21-3.73.98 1-3.64-.24-.37a9.87 9.87 0 01-1.51-5.26c0-5.46 4.44-9.9 9.9-9.9 2.64 0 5.13 1.03 7 2.9a9.83 9.83 0 012.9 7c0 5.46-4.45 9.88-9.91 9.88zm5.43-7.41c-.3-.15-1.76-.87-2.03-.97-.27-.1-.47-.15-.67.15-.2.3-.77.97-.94 1.17-.17.2-.35.22-.65.07-.3-.15-1.26-.46-2.4-1.48-.89-.79-1.49-1.77-1.66-2.07-.17-.3-.02-.46.13-.61.13-.13.3-.35.45-.52.15-.17.2-.3.3-.5.1-.2.05-.37-.02-.52-.07-.15-.67-1.61-.92-2.2-.24-.58-.49-.5-.67-.51h-.57c-.2 0-.52.07-.79.37-.27.3-1.04 1.02-1.04 2.48s1.07 2.88 1.22 3.08c.15.2 2.1 3.21 5.09 4.5.71.31 1.27.49 1.7.63.71.23 1.36.2 1.87.12.57-.09 1.76-.72 2.01-1.41.25-.7.25-1.29.17-1.41-.07-.12-.27-.2-.57-.35z"/></svg>
                     </button>
                 </div>
             </section>
@@ -475,33 +482,42 @@
                         </div>
                     </div>
 
-                    <!-- Row 2: Auto Date & Time (time format) + Notes (Optional) + Reset & Save -->
-                    <div class="grid grid-cols-2 sm:grid-cols-12 gap-2.5 items-end text-xs">
-                        <div class="sm:col-span-3">
+                    <!-- Row 2: Auto Date & Time (time format) + Next Follow-up (Optional) -->
+                    <div class="grid grid-cols-3 gap-2.5 items-end text-xs mb-2.5">
+                        <div>
                             <label class="block text-[11px] font-bold text-slate-700 mb-1">Call Date <span class="text-rose-600">*</span></label>
                             <input type="date" x-model="newFollow.call_date" required
                                    class="w-full h-9 bg-white border border-slate-300 focus:border-blue-600 rounded-lg px-2 font-mono font-semibold">
                         </div>
-                        <div class="sm:col-span-2">
+                        <div>
                             <label class="block text-[11px] font-bold text-slate-700 mb-1">Call Time <span class="text-rose-600">*</span></label>
                             <input type="time" x-model="newFollow.call_time" required
                                    class="w-full h-9 bg-white border border-slate-300 focus:border-blue-600 rounded-lg px-2 font-mono font-semibold text-center">
                         </div>
-                        <div class="col-span-2 sm:col-span-4">
+                        <div>
+                            <label class="block text-[11px] font-bold text-[#003d58] mb-1">Next Follow-up <span class="text-[10px] font-normal text-slate-400">(Opt.)</span></label>
+                            <input type="date" x-model="newFollow.next_followup_date"
+                                   class="w-full h-9 bg-white border border-slate-300 focus:border-blue-600 rounded-lg px-2 font-mono font-semibold">
+                        </div>
+                    </div>
+
+                    <!-- Row 3: Notes (Optional) + Reset & Save -->
+                    <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end text-xs">
+                        <div class="sm:col-span-8">
                             <label class="block text-[11px] font-bold text-slate-700 mb-1">Follow-up Notes <span class="text-[10px] font-normal text-slate-400">(Optional)</span></label>
                             <input type="text" x-model="newFollow.call_result_notes" placeholder="Enter call details or donor feedback..."
                                    class="w-full h-9 bg-white border border-slate-300 focus:border-blue-600 rounded-lg px-3">
                         </div>
-                        <div class="sm:col-span-1">
-                            <button type="button" @click="resetDonorFollowForm()" title="Reset / Undo Input"
-                                    class="w-full h-9 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 px-2 rounded-lg font-bold whitespace-nowrap transition flex items-center justify-center">
+                        <div class="sm:col-span-2">
+                            <button type="button" @click="resetDonorFollowForm()" title="Reset / Clear Input"
+                                    class="w-full h-9 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 px-3 rounded-lg font-bold whitespace-nowrap transition flex items-center justify-center">
                                 Reset
                             </button>
                         </div>
                         <div class="sm:col-span-2">
                             <button type="button" @click="saveFollowup()"
                                     class="w-full h-9 bg-emerald-600 hover:bg-emerald-700 text-white px-3 rounded-lg font-bold whitespace-nowrap shadow-xs transition flex items-center justify-center">
-                                Save Follow-up
+                                Save
                             </button>
                         </div>
                     </div>
@@ -605,30 +621,39 @@
                         </div>
                     </div>
 
-                    <!-- Row 2: Auto Date & Time (time format) + Notes (Optional) + Reset & Save -->
-                    <div class="grid grid-cols-2 sm:grid-cols-12 gap-2 items-end text-xs">
-                        <div class="sm:col-span-3">
+                    <!-- Row 2: Auto Date & Time (time format) + Next Follow-up (Optional) -->
+                    <div class="grid grid-cols-3 gap-2 items-end text-xs mb-2">
+                        <div>
                             <label class="block text-[11px] font-bold text-slate-700 mb-1">Call Date <span class="text-rose-600">*</span></label>
                             <input type="date" x-model="newItemFollow.call_date" required
                                    class="w-full h-9 bg-white border border-slate-300 focus:border-blue-600 rounded-lg px-1.5 font-mono font-semibold">
                         </div>
-                        <div class="sm:col-span-3">
+                        <div>
                             <label class="block text-[11px] font-bold text-slate-700 mb-1">Call Time <span class="text-rose-600">*</span></label>
                             <input type="time" x-model="newItemFollow.call_time" required
                                    class="w-full h-9 bg-white border border-slate-300 focus:border-blue-600 rounded-lg px-1.5 font-mono font-semibold text-center">
                         </div>
-                        <div class="col-span-2 sm:col-span-3">
-                            <label class="block text-[11px] font-bold text-slate-700 mb-1">SO Notes <span class="text-[10px] font-normal text-slate-400">(Opt.)</span></label>
-                            <input type="text" x-model="newItemFollow.call_result_notes" placeholder="Notes..."
-                                   class="w-full h-9 bg-white border border-slate-300 focus:border-blue-600 rounded-lg px-2">
+                        <div>
+                            <label class="block text-[11px] font-bold text-[#003d58] mb-1">Next Follow-up <span class="text-[10px] font-normal text-slate-400">(Opt.)</span></label>
+                            <input type="date" x-model="newItemFollow.next_followup_date"
+                                   class="w-full h-9 bg-white border border-slate-300 focus:border-blue-600 rounded-lg px-1.5 font-mono font-semibold">
                         </div>
-                        <div class="sm:col-span-1">
-                            <button type="button" @click="resetItemFollowForm()" title="Reset / Undo Input"
-                                    class="w-full h-9 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 px-1.5 rounded-lg font-bold whitespace-nowrap transition flex items-center justify-center text-[11px]">
-                                ↺
-                            </button>
+                    </div>
+
+                    <!-- Row 3: Notes (Optional) + Reset & Save -->
+                    <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 items-end text-xs">
+                        <div class="sm:col-span-7">
+                            <label class="block text-[11px] font-bold text-slate-700 mb-1">SO Notes <span class="text-[10px] font-normal text-slate-400">(Optional)</span></label>
+                            <input type="text" x-model="newItemFollow.call_result_notes" placeholder="Notes specific to this SO..."
+                                   class="w-full h-9 bg-white border border-slate-300 focus:border-blue-600 rounded-lg px-2.5">
                         </div>
                         <div class="sm:col-span-2">
+                            <button type="button" @click="resetItemFollowForm()" title="Reset / Clear Input"
+                                    class="w-full h-9 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 px-2 rounded-lg font-bold whitespace-nowrap transition flex items-center justify-center">
+                                Reset
+                            </button>
+                        </div>
+                        <div class="sm:col-span-3">
                             <button type="button" @click="saveItemFollowup()"
                                     class="w-full h-9 bg-blue-700 hover:bg-blue-800 text-white px-2.5 rounded-lg font-bold whitespace-nowrap shadow-xs transition flex items-center justify-center">
                                 Save
@@ -744,6 +769,7 @@
                     contact_method: '',
                     call_result_cd: '',
                     delay_reason_cd: '',
+                    next_followup_date: '',
                     call_result_notes: ''
                 },
                 newItemFollow: {
@@ -752,6 +778,7 @@
                     contact_method: '',
                     call_result_cd: '',
                     delay_reason_cd: '',
+                    next_followup_date: '',
                     call_result_notes: ''
                 },
                 _nowDateTime() {
@@ -784,6 +811,7 @@
                         contact_method: '',
                         call_result_cd: '',
                         delay_reason_cd: '',
+                        next_followup_date: '',
                         call_result_notes: ''
                     };
                 },
@@ -794,6 +822,7 @@
                         contact_method: '',
                         call_result_cd: '',
                         delay_reason_cd: '',
+                        next_followup_date: '',
                         call_result_notes: ''
                     };
                 },
@@ -973,7 +1002,8 @@
                             delay_reason_cd: Number(this.newItemFollow.delay_reason_cd),
                             call_result_notes: this.newItemFollow.call_result_notes || '',
                             delayed_months: Number(so.actual_delay_months || so.delay_months || 0),
-                            last_paid_month: so.last_paid_month || null
+                            last_paid_month: so.last_paid_month || null,
+                            next_followup_date: this.newItemFollow.next_followup_date || null
                         })
                     });
                     if (res.ok) {
@@ -1029,7 +1059,8 @@
                             contact_method: Number(this.newFollow.contact_method),
                             call_result_cd: Number(this.newFollow.call_result_cd),
                             delay_reason_cd: Number(this.newFollow.delay_reason_cd),
-                            call_result_notes: this.newFollow.call_result_notes
+                            call_result_notes: this.newFollow.call_result_notes,
+                            next_followup_date: this.newFollow.next_followup_date || null
                         })
                     });
                     if (res.ok) {

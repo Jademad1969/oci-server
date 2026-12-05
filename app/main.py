@@ -1954,6 +1954,14 @@ class FollowupCreateSchema(BaseModel):
     call_result_cd: int
     delay_reason_cd: int = 1
     call_result_notes: Optional[str] = ""
+    next_followup_date: Optional[date] = None
+
+    @field_validator("next_followup_date", mode="before")
+    @classmethod
+    def clean_next_fu(cls, v: Any):
+        if v == "" or v is None:
+            return None
+        return v
 
 class ItemFollowupCreateSchema(BaseModel):
     so_id: int
@@ -1968,6 +1976,14 @@ class ItemFollowupCreateSchema(BaseModel):
     call_result_notes: Optional[str] = ""
     delayed_months: Optional[int] = 0
     last_paid_month: Optional[str] = None
+    next_followup_date: Optional[date] = None
+
+    @field_validator("next_followup_date", mode="before")
+    @classmethod
+    def clean_next_fu(cls, v: Any):
+        if v == "" or v is None:
+            return None
+        return v
 
 class FollowupContactUpdateSchema(BaseModel):
     donor_no: int
@@ -2715,10 +2731,10 @@ async def add_donor_followup(payload: FollowupCreateSchema, request: Request, db
     sql = text("""
         INSERT INTO donor_followup (
             donor_no, call_date, call_time, call_by, contact_method,
-            call_result_cd, delay_reason_cd, call_result_notes
+            call_result_cd, delay_reason_cd, call_result_notes, next_followup_date
         ) VALUES (
             :donor_no, :call_date, :call_time, :call_by, :contact_method,
-            :call_result_cd, :delay_reason_cd, :call_result_notes
+            :call_result_cd, :delay_reason_cd, :call_result_notes, :next_followup_date
         )
     """)
     data = payload.model_dump()
@@ -2737,11 +2753,11 @@ async def add_item_followup(payload: ItemFollowupCreateSchema, request: Request,
         INSERT INTO donor_item_followup (
             so_id, donor_no, item_no, donation_start_date, call_date, call_time,
             call_by, contact_method, call_result_cd, delay_reason_cd, call_result_notes,
-            delayed_months, last_paid_month
+            delayed_months, last_paid_month, next_followup_date
         ) VALUES (
             :so_id, :donor_no, :item_no, :start_dt, :call_date, :call_time,
             :call_by, :contact_method, :call_result_cd, :delay_reason_cd, :call_result_notes,
-            :delayed_months, :last_paid_dt
+            :delayed_months, :last_paid_dt, :next_followup_date
         )
     """)
     await db.execute(sql, {
@@ -2757,7 +2773,8 @@ async def add_item_followup(payload: ItemFollowupCreateSchema, request: Request,
         "delay_reason_cd": payload.delay_reason_cd,
         "call_result_notes": payload.call_result_notes or "",
         "delayed_months": int(payload.delayed_months or 0),
-        "last_paid_dt": last_paid_dt
+        "last_paid_dt": last_paid_dt,
+        "next_followup_date": payload.next_followup_date,
     })
     await db.commit()
     return {"status": "success"}
@@ -2799,6 +2816,87 @@ async def update_donor_contact_from_followup(payload: FollowupContactUpdateSchem
     })
     await db.commit()
     return {"status": "success"}
+
+def _build_excel_response(sheet_title: str, headers: list[str], rows: list[list[Any]], filename: str) -> StreamingResponse:
+    from openpyxl import Workbook
+    from openpyxl.styles import Font, PatternFill, Alignment
+    from openpyxl.utils import get_column_letter
+
+    wb = Workbook()
+    ws = wb.active
+    ws.title = sheet_title[:31]
+    ws.freeze_panes = "A2"
+
+    header_fill = PatternFill(start_color="003D58", end_color="003D58", fill_type="solid")
+    header_font = Font(bold=True, color="FFFFFF", size=10)
+    header_align = Alignment(horizontal="center", vertical="center")
+
+    ws.append(headers)
+    for col_idx in range(1, len(headers) + 1):
+        cell = ws.cell(row=1, column=col_idx)
+        cell.fill = header_fill
+        cell.font = header_font
+        cell.alignment = header_align
+
+    max_lens = [len(str(h)) for h in headers]
+    for row in rows:
+        ws.append(row)
+        for idx, val in enumerate(row):
+            l = len(str(val or ""))
+            if l > max_lens[idx]:
+                max_lens[idx] = l
+
+    for col_idx, max_l in enumerate(max_lens, start=1):
+        ws.column_dimensions[get_column_letter(col_idx)].width = min(max(max_l + 3, 10), 42)
+
+    out = io.BytesIO()
+    wb.save(out)
+    out.seek(0)
+    return StreamingResponse(
+        out,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f"attachment; filename={filename}"},
+    )
+
+@app.get("/api/followup/export-xlsx")
+async def export_followup_excel_xlsx(db: AsyncSession = Depends(get_db)):
+    """Export comprehensive follow-up report directly to formatted Excel (.xlsx)"""
+    query = text("""
+        SELECT donor_no,
+               COALESCE(NULLIF(TRIM(donor_ename), ''), donor_name) AS donor_ename,
+               donor_tel1, donor_tel2, donor_mobile,
+               so_id,
+               COALESCE(NULLIF(TRIM(bank_e_desc), ''), bank_desc) AS bank_e_desc,
+               monthly_pay,
+               CASE WHEN status_no = 1 THEN 'Active' ELSE 'Inactive' END AS so_status,
+               last_paid_month,
+               actual_delay_months,
+               virtual_delay_months,
+               payment_notes,
+               donor_total_so_count,
+               donor_active_so_count,
+               last_followup_summary
+        FROM vw_standing_orders_summary
+        ORDER BY virtual_delay_months DESC, donor_no ASC
+    """)
+    res = await db.execute(query)
+    headers = [
+        "Donor No", "Donor Name", "Phone 1", "Mobile 1", "Mobile 2",
+        "SO ID", "Bank", "Monthly Amount (BHD)", "SO Status",
+        "Last Paid Month", "Actual Delay Months", "Virtual Delay Months",
+        "Payment Notes", "Donor Total SOs", "Donor Active SOs", "Last Follow-up Summary"
+    ]
+    excel_rows = [
+        [
+            r.donor_no, r.donor_ename, r.donor_tel1 or "", r.donor_tel2 or "", r.donor_mobile or "",
+            r.so_id, r.bank_e_desc or "", round(float(r.monthly_pay or 0), 3), r.so_status,
+            r.last_paid_month.strftime("%Y-%m-%d") if r.last_paid_month else "Never Paid",
+            r.actual_delay_months, r.virtual_delay_months, r.payment_notes or "",
+            r.donor_total_so_count, r.donor_active_so_count, r.last_followup_summary
+        ]
+        for r in res
+    ]
+    return _build_excel_response("Donor Follow-up", headers, excel_rows, f"donor_followup_report_{date.today().isoformat()}.xlsx")
 
 @app.get("/api/followup/export-csv")
 async def export_followup_excel_csv(db: AsyncSession = Depends(get_db)):
@@ -8592,6 +8690,43 @@ async def so_delayed_log_followup_api(payload: SoDelayedFollowupSchema, request:
     await db.commit()
     return {"status": "success", "message": f"Follow-up logged for SO #{payload.so_id}!"}
 
+
+@app.get("/api/so-delayed/export-xlsx")
+async def so_delayed_export_xlsx_api(
+    so_scope: str = "active",
+    bank_cd: Optional[int] = None,
+    risk_tier: str = "",
+    sort_by: str = "so_risk",
+    q: str = "",
+    db: AsyncSession = Depends(get_db),
+):
+    rows, _, _ = await _query_so_delayed_rows(
+        db, so_scope=so_scope, bank_cd=bank_cd, risk_tier=risk_tier,
+        sort_by=sort_by, q=q, export_all=True
+    )
+    headers = [
+        "SO Risk Score", "SO Risk Tier", "Donor Total Risk (Adj)", "Donor Risk Tier",
+        "Donor Delayed SOs", "Donor Healthy Active SOs", "Healthy Discount %",
+        "Donor No", "Donor Name", "Mobile", "SO ID", "Bank", "Status",
+        "Monthly (BHD)", "Delay Months", "Total Delayed (BHD)", "Last Paid", "Paid Months",
+        "Last Follow-up", "Last Result", "Follow-up Source", "Next Follow-up"
+    ]
+    excel_rows = [
+        [
+            r["so_risk_score"], r["so_risk_tier"], r["donor_total_risk_pts"], r["donor_risk_tier"],
+            r["donor_delayed_so_count"], r["donor_healthy_so_count"], r["donor_healthy_discount_pct"],
+            r["donor_no"], r["donor_ename"], r["mobile"], r["so_id"], r["bank_name"],
+            "Active" if r["status_no"] == 1 else "Inactive",
+            round(float(r["monthly_pay"] or 0), 3), r["delay_months"],
+            round(float(r.get("total_delayed_bhd") or 0), 3),
+            r["last_paid_month"][:7] if r["last_paid_month"] else "",
+            r["paid_count"], r["last_call_date"], r["last_call_result"] or "",
+            r.get("last_call_source", ""), r["next_followup_date"]
+        ]
+        for r in rows
+    ]
+    filename = f"delayed_standing_orders_{so_scope}_{date.today().isoformat()}.xlsx"
+    return _build_excel_response("Delayed SO Queue", headers, excel_rows, filename)
 
 @app.get("/api/so-delayed/export-csv")
 async def so_delayed_export_csv_api(

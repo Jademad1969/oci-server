@@ -59,6 +59,10 @@
                 </div>
             </div>
             <div class="user-strip-actions flex items-center gap-1.5 shrink-0">
+                <button type="button" onclick="window.openErpHelpDrawer && window.openErpHelpDrawer()" title="Help &amp; Interactive Guide / المساعدة والجولة التفاعلية" aria-label="Help"
+                        class="relative inline-flex items-center justify-center w-8 h-8 rounded-lg bg-white/8 hover:bg-[#d29535] text-slate-200 hover:text-[#002333] transition ring-1 ring-white/10 font-extrabold text-xs">
+                    ?
+                </button>
                 <button type="button" onclick="toggleErpNotifDrawer()" title="Notifications &amp; Follow-up Alerts" aria-label="Notifications"
                         class="relative inline-flex items-center justify-center w-8 h-8 rounded-lg bg-white/8 hover:bg-[#d29535] text-slate-200 hover:text-[#002333] transition ring-1 ring-white/10">
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -1601,3 +1605,4 @@
         };
     })();
 </script>
+<script src="/static/erp-help.js?v=1"></script>

@@ -631,21 +631,36 @@
                     const sortMap = { so_risk: 'SO Risk Score', donor_total: 'Donor Total Risk Pts', monthly: 'Monthly Amount', delay: 'Delay Months' };
                     const nowStr = new Date().toLocaleString('en-GB', { year:'numeric', month:'short', day:'2-digit', hour:'2-digit', minute:'2-digit' });
 
-                    const trHtml = allRows.map((r, i) => `
+                    const trHtml = allRows.map((r, i) => {
+                        const hCnt = Number(r.donor_healthy_so_count || 0);
+                        const hVal = Number(r.donor_healthy_monthly || 0).toFixed(3);
+                        const dCnt = Number(r.donor_delayed_so_count || 0);
+                        const dVal = Number(r.donor_delayed_monthly || r.monthly_pay || 0).toFixed(3);
+                        const iCnt = Number(r.donor_inactive_so_count || 0);
+                        const iVal = Number(r.donor_inactive_monthly || 0).toFixed(3);
+                        const sumHtml =
+                            `<div style="font-size:9px;line-height:1.35;">` +
+                            (hCnt > 0 ? `<div style="color:#047857;font-weight:700;">Healthy: ${hCnt} (${hVal} BD)</div>` : `<div class="muted">No Healthy</div>`) +
+                            `<div style="color:#b45309;font-weight:700;">Delayed: ${dCnt} (${dVal} BD)</div>` +
+                            (iCnt > 0 ? `<div style="color:#475569;">Inactive: ${iCnt} (${iVal} BD)</div>` : '') +
+                            `</div>`;
+                        const totDel = Number(r.total_delayed_bhd ?? ((r.monthly_pay || 0) * (r.delay_months || 0))).toFixed(3);
+                        return `
                         <tr>
                             <td class="c mono">${i + 1}</td>
                             <td class="c mono b">${r.so_risk_score} (${esc(r.so_risk_tier)})</td>
-                            <td class="c mono">${r.donor_total_risk_pts} <span class="muted">(${r.donor_delayed_so_count})</span></td>
+                            <td class="c mono">${r.donor_total_risk_pts}</td>
                             <td><strong>#${r.donor_no}</strong> ${esc(r.donor_ename)}</td>
+                            <td>${sumHtml}</td>
                             <td class="c mono">${esc(r.mobile || '—')}</td>
                             <td class="c mono">#${r.so_id} <span class="muted">${r.status_no === 1 ? 'Act' : 'Inact'}</span></td>
                             <td>${esc(r.bank_name || '—')}</td>
-                            <td class="r mono b">${Number(r.monthly_pay || 0).toFixed(3)}</td>
+                            <td class="r mono b">${Number(r.monthly_pay || 0).toFixed(3)}<div class="muted" style="color:#be123c;">${totDel} tot</div></td>
                             <td class="c mono">${r.delay_months}m <span class="muted">${r.last_paid_month ? r.last_paid_month.slice(0, 7) : 'Never'}</span></td>
                             <td class="c mono">${r.paid_count}</td>
                             <td>${r.last_call_date ? `${esc(r.last_call_date)} · ${esc(r.last_call_result || '')}` : '<span class="muted">Never</span>'}</td>
-                        </tr>
-                    `).join('');
+                        </tr>`;
+                    }).join('');
 
                     const w = window.open('', '_blank');
                     if (!w) {
@@ -697,7 +712,7 @@
                         <table>
                             <thead>
                                 <tr>
-                                    <th class="c">#</th><th class="c">SO Risk</th><th class="c">Donor Σ</th><th>Donor</th><th class="c">Mobile</th>
+                                    <th class="c">#</th><th class="c">SO Risk</th><th class="c">Donor Σ</th><th>Donor</th><th>Donor SO Summary</th><th class="c">Mobile</th>
                                     <th class="c">SO ID</th><th>Bank</th><th class="r">Monthly (BD)</th><th class="c">Delay / Last Paid</th><th class="c">Paid Mos</th><th>Last Follow-up</th>
                                 </tr>
                             </thead>

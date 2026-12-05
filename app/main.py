@@ -9474,15 +9474,36 @@ async def so_delayed_export_xlsx_api(
     )
     headers = [
         "SO Risk Score", "SO Risk Tier", "Donor Total Risk (Adj)", "Donor Risk Tier",
-        "Donor Delayed SOs", "Donor Healthy Active SOs", "Healthy Discount %",
+        "Donor SO Summary",
+        "Donor Healthy Active SOs", "Donor Healthy Monthly (BHD)", "Healthy Discount %",
+        "Donor Delayed SOs", "Donor Delayed Monthly (BHD)",
+        "Donor Inactive SOs", "Donor Inactive Monthly (BHD)",
         "Donor No", "Donor Name", "Mobile", "SO ID", "Bank", "Status",
         "Monthly (BHD)", "Delay Months", "Total Delayed (BHD)", "Last Paid", "Paid Months",
         "Last Follow-up", "Last Result", "Follow-up Source", "Next Follow-up"
     ]
+    def _donor_summary_txt(r):
+        h_cnt = int(r.get("donor_healthy_so_count") or 0)
+        h_val = float(r.get("donor_healthy_monthly") or 0)
+        d_cnt = int(r.get("donor_delayed_so_count") or 0)
+        d_val = float(r.get("donor_delayed_monthly") or 0)
+        i_cnt = int(r.get("donor_inactive_so_count") or 0)
+        i_val = float(r.get("donor_inactive_monthly") or 0)
+        parts = [
+            f"Healthy: {h_cnt} ({h_val:.3f} BD)" if h_cnt > 0 else "No Healthy SOs",
+            f"Delayed: {d_cnt} ({d_val:.3f} BD)",
+        ]
+        if i_cnt > 0:
+            parts.append(f"Inactive: {i_cnt} ({i_val:.3f} BD)")
+        return " | ".join(parts)
+
     excel_rows = [
         [
             r["so_risk_score"], r["so_risk_tier"], r["donor_total_risk_pts"], r["donor_risk_tier"],
-            r["donor_delayed_so_count"], r["donor_healthy_so_count"], r["donor_healthy_discount_pct"],
+            _donor_summary_txt(r),
+            r["donor_healthy_so_count"], round(float(r.get("donor_healthy_monthly") or 0), 3), r["donor_healthy_discount_pct"],
+            r["donor_delayed_so_count"], round(float(r.get("donor_delayed_monthly") or 0), 3),
+            int(r.get("donor_inactive_so_count") or 0), round(float(r.get("donor_inactive_monthly") or 0), 3),
             r["donor_no"], r["donor_ename"], r["mobile"], r["so_id"], r["bank_name"],
             "Active" if r["status_no"] == 1 else "Inactive",
             round(float(r["monthly_pay"] or 0), 3), r["delay_months"],
@@ -9514,18 +9535,34 @@ async def so_delayed_export_csv_api(
     writer = csv.writer(buf)
     writer.writerow([
         "SO Risk Score", "SO Risk Tier", "Donor Total Risk (Adj)", "Donor Risk Tier",
-        "Donor Delayed SOs", "Donor Healthy Active SOs", "Healthy Discount %",
+        "Donor SO Summary",
+        "Donor Healthy Active SOs", "Donor Healthy Monthly (BHD)", "Healthy Discount %",
+        "Donor Delayed SOs", "Donor Delayed Monthly (BHD)",
+        "Donor Inactive SOs", "Donor Inactive Monthly (BHD)",
         "Donor No", "Donor Name", "Mobile", "SO ID", "Bank", "Status",
-        "Monthly (BHD)", "Delay Months", "Last Paid", "Paid Months",
+        "Monthly (BHD)", "Delay Months", "Total Delayed (BHD)", "Last Paid", "Paid Months",
         "Last Follow-up", "Last Result", "Follow-up Source", "Next Follow-up"
     ])
     for r in rows:
+        h_cnt = int(r.get("donor_healthy_so_count") or 0)
+        h_val = float(r.get("donor_healthy_monthly") or 0)
+        d_cnt = int(r.get("donor_delayed_so_count") or 0)
+        d_val = float(r.get("donor_delayed_monthly") or 0)
+        i_cnt = int(r.get("donor_inactive_so_count") or 0)
+        i_val = float(r.get("donor_inactive_monthly") or 0)
+        sum_parts = [f"Healthy: {h_cnt} ({h_val:.3f} BD)" if h_cnt > 0 else "No Healthy SOs", f"Delayed: {d_cnt} ({d_val:.3f} BD)"]
+        if i_cnt > 0:
+            sum_parts.append(f"Inactive: {i_cnt} ({i_val:.3f} BD)")
         writer.writerow([
             r["so_risk_score"], r["so_risk_tier"], r["donor_total_risk_pts"], r["donor_risk_tier"],
-            r["donor_delayed_so_count"], r["donor_healthy_so_count"], r["donor_healthy_discount_pct"],
+            " | ".join(sum_parts),
+            h_cnt, f"{h_val:.3f}", r["donor_healthy_discount_pct"],
+            d_cnt, f"{d_val:.3f}",
+            i_cnt, f"{i_val:.3f}",
             r["donor_no"], r["donor_ename"], r["mobile"], r["so_id"], r["bank_name"],
             "Active" if r["status_no"] == 1 else "Inactive",
-            f"{r['monthly_pay']:.3f}", r["delay_months"], r["last_paid_month"][:7] if r["last_paid_month"] else "",
+            f"{r['monthly_pay']:.3f}", r["delay_months"], f"{float(r.get('total_delayed_bhd') or 0):.3f}",
+            r["last_paid_month"][:7] if r["last_paid_month"] else "",
             r["paid_count"], r["last_call_date"], r["last_call_result"] or "", r.get("last_call_source", ""), r["next_followup_date"]
         ])
     buf.seek(0)

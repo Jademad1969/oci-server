@@ -324,6 +324,7 @@
                         <tr>
                             <th class="py-2.5 px-3 text-center bg-[#002b3e]">SO Risk</th>
                             <th class="py-2.5 px-3 text-center">SO ID</th>
+                            <th class="py-2.5 px-2 text-center">History</th>
                             <th class="py-2.5 px-3 text-center">Start Date</th>
                             <th class="py-2.5 px-3 text-center">End Date</th>
                             <th class="py-2.5 px-3 text-center">Amount (BHD)</th>
@@ -351,6 +352,14 @@
                                     </span>
                                 </td>
                                 <td class="py-2 px-3 text-center font-mono font-extrabold text-blue-900" x-text="so.so_id"></td>
+                                <td class="py-2 px-2 text-center">
+                                    <button type="button" @click.stop="window.erpOpenSoHistory(so.so_id)"
+                                            class="w-7 h-7 rounded-lg border border-sky-300 bg-sky-50 text-[#003d58] hover:bg-[#003d58] hover:text-white transition inline-flex items-center justify-center"
+                                            title="Standing Order History (Transactions & Follow-ups) / السجل التاريخي للاستقطاع"
+                                            aria-label="Standing Order History">
+                                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                                    </button>
+                                </td>
                                 <td class="py-2 px-3 text-center font-mono font-semibold" x-text="so.donation_start_date"></td>
                                 <td class="py-2 px-3 text-center font-mono text-slate-500" x-text="so.donation_expected_edate || '-'"></td>
                                 <td class="py-2 px-3 text-center font-mono font-extrabold text-sm text-blue-900" x-text="so.monthly_pay"></td>

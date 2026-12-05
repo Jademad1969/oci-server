@@ -216,7 +216,7 @@ async def auth_and_rbac_middleware(request: Request, call_next):
             if page_perms.get(ck, "none") != "none":
                 access_level = page_perms.get(ck, "view")
                 break
-    if (path == "/api/donors/browse" or path.endswith("/whatsapp-context")) and request.method == "GET" and access_level == "none":
+    if (path == "/api/donors/browse" or path.endswith("/whatsapp-context") or (path.startswith("/api/standing-orders/") and path.endswith("/history"))) and request.method == "GET" and access_level == "none":
         for sk in ("followup", "so_delayed", "donors", "so_dashboard"):
             if page_perms.get(sk, "none") != "none":
                 access_level = "view"

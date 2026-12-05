@@ -111,16 +111,20 @@
                         {% endif %}
                     </div>
 
-                    <!-- Radio Button: Active Only vs Include Inactive -->
-                    <div class="inline-flex items-center gap-3 bg-[#faf8f2] border border-[#d7d3cb] rounded-xl px-3.5 py-1.5 font-bold text-xs">
+                    <!-- Radio Button: Active Only vs Inactive Only vs All -->
+                    <div class="inline-flex flex-wrap items-center gap-3 bg-[#faf8f2] border border-[#d7d3cb] rounded-xl px-3.5 py-1.5 font-bold text-xs">
                         <span class="text-slate-500">Standing Order Scope:</span>
                         <label class="inline-flex items-center gap-1.5 cursor-pointer">
                             <input type="radio" name="so_delayed_scope" value="active" x-model="soScope" @change="loadQueue(1)" class="accent-[#003d58]">
                             <span :class="soScope === 'active' ? 'text-[#003d58]' : 'text-slate-500'">Active Only (الفعالة فقط)</span>
                         </label>
                         <label class="inline-flex items-center gap-1.5 cursor-pointer">
+                            <input type="radio" name="so_delayed_scope" value="inactive" x-model="soScope" @change="loadQueue(1)" class="accent-[#003d58]">
+                            <span :class="soScope === 'inactive' ? 'text-rose-700' : 'text-slate-500'">Inactive Only (غير الفعالة فقط)</span>
+                        </label>
+                        <label class="inline-flex items-center gap-1.5 cursor-pointer">
                             <input type="radio" name="so_delayed_scope" value="all" x-model="soScope" @change="loadQueue(1)" class="accent-[#003d58]">
-                            <span :class="soScope === 'all' ? 'text-[#003d58]' : 'text-slate-500'">Include Inactive (شامل غير الفعالة)</span>
+                            <span :class="soScope === 'all' ? 'text-[#003d58]' : 'text-slate-500'">All (الكل)</span>
                         </label>
                     </div>
                 </div>
@@ -522,7 +526,7 @@
 
                     const bankObj = this.banks.find(b => String(b.bank_cd) === String(this.bankCd));
                     const bankLabel = bankObj ? bankObj.bank_name : 'All Active Banks';
-                    const scopeLabel = this.soScope === 'active' ? 'Active SOs Only' : 'Active + Inactive SOs';
+                    const scopeLabel = this.soScope === 'active' ? 'Active SOs Only' : (this.soScope === 'inactive' ? 'Inactive SOs Only' : 'Active + Inactive SOs');
                     const tierLabel = this.riskTier ? this.riskTier.toUpperCase() : 'All Risk Tiers';
                     const sortMap = { so_risk: 'SO Risk Score', donor_total: 'Donor Total Risk Pts', monthly: 'Monthly Amount', delay: 'Delay Months' };
                     const nowStr = new Date().toLocaleString('en-GB', { year:'numeric', month:'short', day:'2-digit', hour:'2-digit', minute:'2-digit' });

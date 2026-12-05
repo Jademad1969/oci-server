@@ -2194,10 +2194,7 @@ async def _fetch_single_followup_donor(db: AsyncSession, donor_no: Optional[int]
         it["last_followup_source"] = eff_source or ""
         it["next_followup_date"] = eff_fu.get("next_followup_date") if eff_fu else ""
 
-    # Sort donor's Standing Orders internally by Risk Score DESC, Delay DESC, Monthly Pay DESC
-    items.sort(key=lambda x: (-int(x.get("risk_score") or 0), -int(x.get("delay_months") or 0), -float(x.get("monthly_pay") or 0)))
-
-    # Donor-level Healthy Active SO Protection Factor
+    # Donor-level Healthy Active SO Protection Factor (applied to each delayed SO as well as donor total)
     healthy_active_sos = [x for x in items if int(x.get("status_no") or 1) == 1 and int(x.get("delay_months") or 0) <= grace_delay]
     all_active_sos = [x for x in items if int(x.get("status_no") or 1) == 1]
     healthy_active_monthly = sum(float(x.get("monthly_pay") or 0) for x in healthy_active_sos)
@@ -2206,12 +2203,23 @@ async def _fetch_single_followup_donor(db: AsyncSession, donor_no: Optional[int]
     healthy_discount_pct = round(max_hd_pct * healthy_ratio, 1)
     healthy_discount_factor = 1.0 - (max_hd_pct / 100.0) * healthy_ratio
 
+    for it in items:
+        raw_sc = int(it.get("risk_score") or 0)
+        it["raw_risk_score"] = raw_sc
+        if raw_sc > 0 and healthy_discount_factor < 1.0:
+            adj_sc = max(1, int(round(raw_sc * healthy_discount_factor)))
+            it["risk_score"] = adj_sc
+            it["risk_tier"] = _score_to_risk_tier(adj_sc, so_cfg)
+
+    # Sort donor's Standing Orders internally by Risk Score DESC, Delay DESC, Monthly Pay DESC
+    items.sort(key=lambda x: (-int(x.get("risk_score") or 0), -int(x.get("delay_months") or 0), -float(x.get("monthly_pay") or 0)))
+
     active_delayed = [x for x in items if int(x.get("status_no") or 1) == 1 and int(x.get("delay_months") or 0) > grace_delay]
     all_delayed = [x for x in items if int(x.get("delay_months") or 0) > grace_delay]
-    raw_active_pts = sum(int(x["risk_score"]) for x in active_delayed)
-    raw_all_pts = sum(int(x["risk_score"]) for x in all_delayed)
-    adj_active_pts = int(round(raw_active_pts * healthy_discount_factor))
-    adj_all_pts = int(round(raw_all_pts * healthy_discount_factor))
+    raw_active_pts = sum(int(x["raw_risk_score"]) for x in active_delayed)
+    raw_all_pts = sum(int(x["raw_risk_score"]) for x in all_delayed)
+    adj_active_pts = sum(int(x["risk_score"]) for x in active_delayed)
+    adj_all_pts = sum(int(x["risk_score"]) for x in all_delayed)
 
     d["raw_delayed_risk_points_active"] = raw_active_pts
     d["raw_delayed_risk_points_all"] = raw_all_pts
@@ -2402,9 +2410,25 @@ def _compute_so_risk_score(
         int(cfg.get("weight_followup", 15)) * s_followup
     ) / 100.0
 
-    # Apply follow-up result multiplier (e.g. 0.20 for WILL STOP) & inactive SO status multiplier (e.g. 0.50)
+    # Delay stage urgency multiplier (prevents 3m early-delay SOs from crowding Critical 5-6m cases)
+    if 5 <= delay_months <= 6:
+        delay_stage_mult = 1.00
+    elif 7 <= delay_months <= 12:
+        delay_stage_mult = 0.85
+    elif delay_months == 4:
+        delay_stage_mult = 0.75
+    elif 13 <= delay_months <= 24:
+        delay_stage_mult = 0.65
+    elif delay_months == 3:
+        delay_stage_mult = 0.50
+    elif delay_months > 24:
+        delay_stage_mult = 0.40
+    else:
+        delay_stage_mult = 0.40
+
+    # Apply delay stage multiplier, follow-up result multiplier & inactive SO status multiplier
     status_mult = 1.0 if int(status_no or 1) == 1 else float(cfg.get("inactive_so_multiplier", 0.50))
-    score = int(round(raw_score * eff_fu_mult * status_mult))
+    score = int(round(raw_score * delay_stage_mult * eff_fu_mult * status_mult))
     score = max(0, min(100, score))
 
     return {"score": score, "tier": _score_to_risk_tier(score, cfg)}
@@ -2461,9 +2485,14 @@ async def get_followup_screen_data(
         towns_map = {str(r.block_cd): r.town_enm for r in towns_res}
 
     scope = (so_scope or "active").strip().lower()
-    if scope not in ("active", "all"):
+    if scope not in ("active", "inactive", "all"):
         scope = "active"
-    scope_cond = "i.status_no = 1" if scope == "active" else "TRUE"
+    if scope == "active":
+        scope_cond = "i.status_no = 1"
+    elif scope == "inactive":
+        scope_cond = "i.status_no = 2"
+    else:
+        scope_cond = "TRUE"
 
     so_score_cte = f"""
         WITH donor_fu AS (
@@ -2572,7 +2601,14 @@ async def get_followup_screen_data(
                                    WHEN sb.eff_escalate AND sb.eff_next_fu IS NULL AND (CURRENT_DATE - sb.eff_last_call) >= :stale THEN GREATEST(sb.eff_subscore, 85)
                                    ELSE sb.eff_subscore END)
                            ) / 100.0
-                       ) * sb.eff_mult * (CASE WHEN sb.status_no = 1 THEN 1.00 ELSE :inactive_mult END))))::int
+                       ) * (CASE
+                               WHEN sb.delay_months BETWEEN 5 AND 6   THEN 1.00
+                               WHEN sb.delay_months BETWEEN 7 AND 12  THEN 0.85
+                               WHEN sb.delay_months = 4               THEN 0.75
+                               WHEN sb.delay_months BETWEEN 13 AND 24 THEN 0.65
+                               WHEN sb.delay_months = 3               THEN 0.50
+                               ELSE 0.40 END)
+                         * sb.eff_mult * (CASE WHEN sb.status_no = 1 THEN 1.00 ELSE :inactive_mult END))))::int
                    END AS so_risk
             FROM so_base sb
         ),
@@ -8554,9 +8590,14 @@ async def _query_so_delayed_rows(
 ):
     so_cfg = await _fetch_so_risk_config(db)
     scope = (so_scope or "active").strip().lower()
-    if scope not in ("active", "all"):
+    if scope not in ("active", "inactive", "all"):
         scope = "active"
-    scope_cond = "i.status_no = 1" if scope == "active" else "TRUE"
+    if scope == "active":
+        scope_cond = "i.status_no = 1"
+    elif scope == "inactive":
+        scope_cond = "i.status_no = 2"
+    else:
+        scope_cond = "TRUE"
 
     t_crit = int(so_cfg["tier_critical_min"])
     t_high = int(so_cfg["tier_high_min"])
@@ -8706,8 +8747,22 @@ async def _query_so_delayed_rows(
                                WHEN sb.eff_escalate AND sb.next_followup_date IS NULL AND (CURRENT_DATE - sb.last_call_date) >= :stale THEN GREATEST(sb.eff_subscore, 85)
                                ELSE sb.eff_subscore END)
                        ) / 100.0
-                   ) * sb.eff_mult * (CASE WHEN sb.status_no = 1 THEN 1.00 ELSE :inactive_mult END))))::int AS so_risk_score
+                   ) * (CASE
+                           WHEN sb.delay_months BETWEEN 5 AND 6   THEN 1.00
+                           WHEN sb.delay_months BETWEEN 7 AND 12  THEN 0.85
+                           WHEN sb.delay_months = 4               THEN 0.75
+                           WHEN sb.delay_months BETWEEN 13 AND 24 THEN 0.65
+                           WHEN sb.delay_months = 3               THEN 0.50
+                           ELSE 0.40 END)
+                     * sb.eff_mult
+                     * (CASE WHEN sb.status_no = 1 THEN 1.00 ELSE :inactive_mult END)
+                     * (1.0 - (:hd_pct / 100.0) * (
+                         CASE WHEN COALESCE(dh.total_active_monthly, 0) > 0
+                              THEN (dh.healthy_active_monthly / dh.total_active_monthly)
+                              ELSE 0.0 END
+                     )))))::int AS so_risk_score
             FROM so_all_base sb
+            LEFT JOIN donor_healthy dh ON dh.donor_no = sb.donor_no
             WHERE sb.in_scope AND sb.delay_months > :grace
         ),
         donor_totals AS (
@@ -8721,15 +8776,7 @@ async def _query_so_delayed_rows(
                             ELSE 0.0 END,
                        1
                    ) AS donor_healthy_discount_pct,
-                   ROUND(
-                       COALESCE(SUM(s.so_risk_score), 0) * (
-                           1.0 - (:hd_pct / 100.0) * (
-                               CASE WHEN COALESCE(dh.total_active_monthly, 0) > 0
-                                    THEN (dh.healthy_active_monthly / dh.total_active_monthly)
-                                    ELSE 0.0 END
-                           )
-                       )
-                   )::int AS donor_total_risk_pts
+                   COALESCE(SUM(s.so_risk_score), 0)::int AS donor_total_risk_pts
             FROM so_delayed_scored s
             LEFT JOIN donor_healthy dh ON dh.donor_no = s.donor_no
             GROUP BY s.donor_no, dh.donor_healthy_so_count, dh.healthy_active_monthly, dh.total_active_monthly

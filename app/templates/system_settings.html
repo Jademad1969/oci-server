@@ -61,6 +61,12 @@
                 <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636"/></svg>
                 <span>Deactivate Delayed SOs (إلغاء تنشيط المتأخرة)</span>
             </button>
+            <button type="button" @click="activeTab = 'so_status_audit'; if (!auditLoaded) loadStatusAudit()"
+                    :class="activeTab === 'so_status_audit' ? 'bg-amber-600 text-white shadow-xs' : 'bg-white text-amber-800 border border-amber-200 hover:bg-amber-50'"
+                    class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold transition">
+                <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                <span>Status Audit (تدقيق حالة المستقطعين)</span>
+            </button>
         </div>
 
         <!-- Toast Alert -->
@@ -466,10 +472,16 @@
 
                 <!-- Execution Action Bar -->
                 <div class="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-xl bg-rose-50/60 border border-rose-200 text-xs">
-                    <div class="flex-1 min-w-[240px]">
-                        <label class="block text-[11px] font-bold text-rose-900 mb-1">Deactivation Reason (Archived in History)</label>
-                        <input type="text" x-model="deactReason" maxlength="160"
-                               class="w-full h-9 px-3 rounded-lg border border-rose-300 bg-white font-semibold">
+                    <div class="flex-1 min-w-[240px] space-y-2">
+                        <div>
+                            <label class="block text-[11px] font-bold text-rose-900 mb-1">Deactivation Reason (Archived in History)</label>
+                            <input type="text" x-model="deactReason" maxlength="160"
+                                   class="w-full h-9 px-3 rounded-lg border border-rose-300 bg-white font-semibold">
+                        </div>
+                        <label class="inline-flex items-center gap-2 cursor-pointer font-semibold text-rose-900 text-[11px]">
+                            <input type="checkbox" x-model="deactEmptyDonors" class="w-3.5 h-3.5 accent-rose-600">
+                            <span>Also set Donor to Inactive if no Active SOs remain (تحويل المستقطع إلى غير فعال تلقائياً إن لم يتبقَّ له استقطاع فعال)</span>
+                        </label>
                     </div>
                     <div class="flex items-center gap-2 pt-4 sm:pt-0">
                         <button type="button" @click="toggleSelectAllDeact()"
@@ -542,6 +554,137 @@
                 </div>
             </div>
         </section>
+
+        <!-- TAB 5: Donor / Standing Order Status Consistency Audit -->
+        <section x-show="activeTab === 'so_status_audit'" x-cloak class="bg-white rounded-2xl border border-[#d7d3cb] shadow-2xs overflow-hidden">
+            <div class="px-5 py-4 bg-amber-50/80 border-b border-amber-200 flex flex-wrap items-center justify-between gap-3">
+                <div>
+                    <h2 class="text-sm font-bold text-amber-950">Donor &amp; Standing Order Status Audit (تدقيق تطابق حالة المستقطع والاستقطاعات)</h2>
+                    <p class="text-xs text-slate-600 mt-0.5">Review and resolve mismatches between Donor status and their Standing Orders status.</p>
+                </div>
+                <button type="button" @click="loadStatusAudit()" :disabled="auditLoading"
+                        class="h-9 px-4 rounded-xl bg-[#003d58] hover:bg-[#004f72] text-white text-xs font-bold shadow-xs transition">
+                    <span x-text="auditLoading ? 'Refreshing...' : 'Refresh Audit'"></span>
+                </button>
+            </div>
+
+            <div class="p-5 space-y-6 text-xs">
+                <!-- Part 1: Inactive Donors with Active Standing Orders -->
+                <div class="space-y-2.5">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                            <h3 class="text-xs font-extrabold text-[#003d58] flex items-center gap-2">
+                                <span class="w-2.5 h-2.5 rounded-full bg-amber-500"></span>
+                                <span>1. Inactive Donors with Active Standing Orders (مستقطع غير فعال وله استقطاع فعال)</span>
+                                <span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 font-mono" x-text="auditInactWithAct.length"></span>
+                            </h3>
+                        </div>
+                        <button type="button" @click="reactivateSelectedDonors()" :disabled="auditExecuting || auditSelReact.length === 0"
+                                class="h-8 px-4 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-45 text-white font-bold shadow-xs transition">
+                            <span x-text="'Reactivate Selected Donors (' + auditSelReact.length + ')'"></span>
+                        </button>
+                    </div>
+
+                    <div class="overflow-x-auto border border-slate-200 rounded-xl">
+                        <table class="w-full text-xs text-left border-collapse">
+                            <thead class="bg-[#003d58] text-white">
+                                <tr>
+                                    <th class="py-2.5 px-3 text-center w-10">
+                                        <input type="checkbox" :checked="auditInactWithAct.length > 0 && auditSelReact.length === auditInactWithAct.length" @change="toggleAllAuditReact()" class="w-3.5 h-3.5 accent-emerald-600">
+                                    </th>
+                                    <th class="py-2.5 px-3">Donor &amp; Mobile</th>
+                                    <th class="py-2.5 px-3 text-center">Active SOs</th>
+                                    <th class="py-2.5 px-3 text-right">Active Monthly (BD)</th>
+                                    <th class="py-2.5 px-3 text-center">Min Delay</th>
+                                    <th class="py-2.5 px-3 text-center">Latest Paid</th>
+                                    <th class="py-2.5 px-3 text-center">SO History / Profile</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-100">
+                                <template x-if="!auditLoading && auditInactWithAct.length === 0">
+                                    <tr><td colspan="7" class="py-6 text-center text-emerald-700 font-bold">All clear — no Inactive donors have Active Standing Orders.</td></tr>
+                                </template>
+                                <template x-for="d in auditInactWithAct" :key="d.donor_no">
+                                    <tr class="hover:bg-amber-50/40">
+                                        <td class="py-2 px-3 text-center">
+                                            <input type="checkbox" :checked="auditSelReact.includes(d.donor_no)" @change="toggleAuditReact(d.donor_no)" class="w-3.5 h-3.5 accent-emerald-600">
+                                        </td>
+                                        <td class="py-2 px-3">
+                                            <div class="font-bold text-[#003d58]"><span class="font-mono text-slate-500" x-text="'#' + d.donor_no"></span> <span x-text="d.donor_ename"></span></div>
+                                            <div class="text-[10px] font-mono text-slate-500" x-text="d.mobile || '—'"></div>
+                                        </td>
+                                        <td class="py-2 px-3 text-center font-mono font-extrabold text-emerald-700" x-text="d.active_so_count"></td>
+                                        <td class="py-2 px-3 text-right font-mono font-bold text-[#003d58]" x-text="Number(d.active_monthly || 0).toFixed(3)"></td>
+                                        <td class="py-2 px-3 text-center font-mono font-bold" :class="d.min_delay > 6 ? 'text-rose-700' : 'text-amber-700'" x-text="d.min_delay + ' mos'"></td>
+                                        <td class="py-2 px-3 text-center font-mono text-slate-600" x-text="d.latest_paid || 'Never'"></td>
+                                        <td class="py-2 px-3 text-center">
+                                            <div class="inline-flex flex-wrap items-center justify-center gap-1">
+                                                <template x-for="sid in d.so_ids" :key="sid">
+                                                    <button type="button" @click="window.erpOpenSoHistory(sid)"
+                                                            class="px-2 py-0.5 rounded border border-sky-300 bg-sky-50 text-[#003d58] hover:bg-[#003d58] hover:text-white font-mono text-[11px] font-bold transition"
+                                                            :title="'View History for SO #' + sid" x-text="'SO #' + sid"></button>
+                                                </template>
+                                                <a :href="'/followup?donor_no=' + d.donor_no" class="px-2 py-0.5 rounded border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-[11px] font-bold" title="Open Donor Follow-up">↗</a>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                </template>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- Part 2: Active Donors with Only Inactive Standing Orders -->
+                <div class="space-y-2.5 pt-4 border-t border-slate-200">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <h3 class="text-xs font-extrabold text-[#003d58] flex items-center gap-2">
+                            <span class="w-2.5 h-2.5 rounded-full bg-slate-500"></span>
+                            <span>2. Active Donors with No Active Standing Orders (مستقطع فعال وكل استقطاعاته غير فعالة)</span>
+                            <span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 font-mono" x-text="auditActNoAct.length"></span>
+                        </h3>
+                        <button type="button" @click="deactivateSelectedDonors()" :disabled="auditExecuting || auditSelDeact.length === 0"
+                                class="h-8 px-4 rounded-lg bg-rose-600 hover:bg-rose-700 disabled:opacity-45 text-white font-bold shadow-xs transition">
+                            <span x-text="'Set Selected Donors Inactive (' + auditSelDeact.length + ')'"></span>
+                        </button>
+                    </div>
+
+                    <div class="overflow-x-auto border border-slate-200 rounded-xl">
+                        <table class="w-full text-xs text-left border-collapse">
+                            <thead class="bg-slate-800 text-white">
+                                <tr>
+                                    <th class="py-2.5 px-3 text-center w-10">
+                                        <input type="checkbox" :checked="auditActNoAct.length > 0 && auditSelDeact.length === auditActNoAct.length" @change="toggleAllAuditDeact()" class="w-3.5 h-3.5 accent-rose-600">
+                                    </th>
+                                    <th class="py-2.5 px-3">Donor &amp; Mobile</th>
+                                    <th class="py-2.5 px-3 text-center">Inactive SOs</th>
+                                    <th class="py-2.5 px-3 text-right">Previous Monthly (BD)</th>
+                                    <th class="py-2.5 px-3 text-center">Latest Paid</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-100">
+                                <template x-if="!auditLoading && auditActNoAct.length === 0">
+                                    <tr><td colspan="5" class="py-6 text-center text-emerald-700 font-bold">All clear — no Active donors have only Inactive Standing Orders.</td></tr>
+                                </template>
+                                <template x-for="d in auditActNoAct" :key="d.donor_no">
+                                    <tr class="hover:bg-slate-50">
+                                        <td class="py-2 px-3 text-center">
+                                            <input type="checkbox" :checked="auditSelDeact.includes(d.donor_no)" @change="toggleAuditDeact(d.donor_no)" class="w-3.5 h-3.5 accent-rose-600">
+                                        </td>
+                                        <td class="py-2 px-3">
+                                            <div class="font-bold text-[#003d58]"><span class="font-mono text-slate-500" x-text="'#' + d.donor_no"></span> <span x-text="d.donor_ename"></span></div>
+                                            <div class="text-[10px] font-mono text-slate-500" x-text="d.mobile || '—'"></div>
+                                        </td>
+                                        <td class="py-2 px-3 text-center font-mono font-bold text-slate-700" x-text="d.inactive_so_count"></td>
+                                        <td class="py-2 px-3 text-right font-mono text-slate-700" x-text="Number(d.inactive_monthly || 0).toFixed(3)"></td>
+                                        <td class="py-2 px-3 text-center font-mono text-slate-600" x-text="d.latest_paid || 'Never'"></td>
+                                    </tr>
+                                </template>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </section>
     </div>
 
     <script>
@@ -560,6 +703,14 @@
                 deactSummary: { total_sos: 0, total_donors: 0, total_banks: 0, total_monthly_bhd: 0 },
                 deactFilter: { bank_cd: '', override_months: '', exclude_recent_fu_days: 0 },
                 deactReason: 'Exceeded bank maximum delay months limit',
+                deactEmptyDonors: true,
+                auditLoaded: false,
+                auditLoading: false,
+                auditExecuting: false,
+                auditInactWithAct: [],
+                auditActNoAct: [],
+                auditSelReact: [],
+                auditSelDeact: [],
                 toast: { message: '', type: 'success' },
                 config: {
                     weight_monetary: 35,
@@ -650,6 +801,9 @@
                     else if (qs.get('tab') === 'so_deactivation') {
                         this.activeTab = 'so_deactivation';
                         this.loadDeactPreview();
+                    } else if (qs.get('tab') === 'so_status_audit') {
+                        this.activeTab = 'so_status_audit';
+                        this.loadStatusAudit();
                     }
                     const [r1, r2, r3] = await Promise.all([
                         fetch('/api/settings/risk-config'),
@@ -789,7 +943,8 @@
                             headers: { 'Content-Type': 'application/json' },
                             body: JSON.stringify({
                                 so_ids: this.deactSelectedIds,
-                                reason: this.deactReason
+                                reason: this.deactReason,
+                                deactivate_empty_donors: this.deactEmptyDonors
                             })
                         });
                         const data = await res.json();
@@ -802,6 +957,76 @@
                     } finally {
                         this.deactExecuting = false;
                     }
+                },
+
+                async loadStatusAudit() {
+                    this.auditLoading = true;
+                    try {
+                        const res = await fetch('/api/settings/so-status-audit/preview');
+                        if (res.ok) {
+                            const data = await res.json();
+                            this.auditInactWithAct = data.inactive_with_active || [];
+                            this.auditActNoAct = data.active_with_no_active_so || [];
+                            this.auditSelReact = this.auditInactWithAct.map(d => d.donor_no);
+                            this.auditSelDeact = this.auditActNoAct.map(d => d.donor_no);
+                            this.auditLoaded = true;
+                        }
+                    } finally {
+                        this.auditLoading = false;
+                    }
+                },
+
+                toggleAuditReact(dno) {
+                    const idx = this.auditSelReact.indexOf(dno);
+                    if (idx === -1) this.auditSelReact.push(dno);
+                    else this.auditSelReact.splice(idx, 1);
+                },
+                toggleAllAuditReact() {
+                    this.auditSelReact = (this.auditSelReact.length === this.auditInactWithAct.length) ? [] : this.auditInactWithAct.map(d => d.donor_no);
+                },
+                toggleAuditDeact(dno) {
+                    const idx = this.auditSelDeact.indexOf(dno);
+                    if (idx === -1) this.auditSelDeact.push(dno);
+                    else this.auditSelDeact.splice(idx, 1);
+                },
+                toggleAllAuditDeact() {
+                    this.auditSelDeact = (this.auditSelDeact.length === this.auditActNoAct.length) ? [] : this.auditActNoAct.map(d => d.donor_no);
+                },
+
+                async reactivateSelectedDonors() {
+                    if (!this.auditSelReact.length) return;
+                    const ok = await window.erpConfirm(`Reactivate ${this.auditSelReact.length} donor(s) to Active status?\nهل تريد إعادة تفعيل (${this.auditSelReact.length}) مستقطع إلى حالة فعال؟`, 'warning', 'Confirm Reactivation · تأكيد التفعيل');
+                    if (!ok) return;
+                    this.auditExecuting = true;
+                    try {
+                        const res = await fetch('/api/settings/so-status-audit/reactivate-donors', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ donor_nos: this.auditSelReact })
+                        });
+                        const data = await res.json();
+                        if (!res.ok) { this.showToast(data.detail || 'Error reactivating donors.', 'error'); return; }
+                        this.showToast(data.message || 'Donors reactivated!', 'success');
+                        await this.loadStatusAudit();
+                    } finally { this.auditExecuting = false; }
+                },
+
+                async deactivateSelectedDonors() {
+                    if (!this.auditSelDeact.length) return;
+                    const ok = await window.erpConfirm(`Set ${this.auditSelDeact.length} donor(s) with no active SOs to Inactive?\nهل تريد تحويل (${this.auditSelDeact.length}) مستقطع إلى غير فعال؟`, 'warning', 'Confirm Deactivation · تأكيد الإيقاف');
+                    if (!ok) return;
+                    this.auditExecuting = true;
+                    try {
+                        const res = await fetch('/api/settings/so-status-audit/deactivate-donors', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ donor_nos: this.auditSelDeact })
+                        });
+                        const data = await res.json();
+                        if (!res.ok) { this.showToast(data.detail || 'Error updating donors.', 'error'); return; }
+                        this.showToast(data.message || 'Donors updated!', 'success');
+                        await this.loadStatusAudit();
+                    } finally { this.auditExecuting = false; }
                 }
             };
         }

@@ -895,6 +895,7 @@ async def toggle_so_status(so_id: int, payload: ToggleSoStatusSchema, db: AsyncS
         )
     else:
         await db.execute(text("UPDATE donor_item SET status_no = 1, reactive_by = :usr, reactive_date = CURRENT_DATE WHERE so_id = :so_id"), {"so_id": so_id, "usr": payload.userid})
+        await db.execute(text("UPDATE donor_master SET status_no = 1, last_update = CURRENT_TIMESTAMP WHERE donor_no = :dno AND status_no = 2"), {"dno": donor_no})
 
     await db.execute(
         text("""
@@ -7169,6 +7170,11 @@ async def get_cash_risk_config_api(db: AsyncSession = Depends(get_db)):
 class SoBulkDeactivateSchema(BaseModel):
     so_ids: list[int]
     reason: str = "Exceeded bank maximum delay months limit"
+    deactivate_empty_donors: bool = False
+
+
+class DonorBulkStatusSchema(BaseModel):
+    donor_nos: list[int]
 
 
 async def _query_so_deactivation_candidates(
@@ -7368,12 +7374,112 @@ async def so_deactivation_execute_api(
             "start_date": t["donation_start_date"],
         })
 
+    deact_donors_cnt = 0
+    if payload.deactivate_empty_donors:
+        affected_donors = sorted({int(t["donor_no"]) for t in targets})
+        dd_res = await db.execute(text("""
+            UPDATE donor_master d
+            SET status_no = 2, last_update = CURRENT_TIMESTAMP
+            WHERE d.donor_no = ANY(:dnos)
+              AND d.status_no = 1
+              AND NOT EXISTS (
+                  SELECT 1 FROM donor_item i WHERE i.donor_no = d.donor_no AND i.status_no = 1
+              )
+        """), {"dnos": affected_donors})
+        deact_donors_cnt = int(dd_res.rowcount or 0)
+
     await db.commit()
+    extra = f" Also set {deact_donors_cnt} donor(s) with no remaining active SOs to Inactive." if deact_donors_cnt else ""
     return {
         "status": "success",
         "deactivated_count": len(targets),
-        "message": f"Successfully deactivated {len(targets)} delayed Standing Order(s) and archived in donor_item_deactiv_hist."
+        "deactivated_donors_count": deact_donors_cnt,
+        "message": f"Successfully deactivated {len(targets)} delayed Standing Order(s) and archived in donor_item_deactiv_hist.{extra}"
     }
+
+
+@app.get("/api/settings/so-status-audit/preview")
+async def so_status_audit_preview_api(db: AsyncSession = Depends(get_db)):
+    inact_res = await db.execute(text("""
+        SELECT d.donor_no,
+               COALESCE(NULLIF(TRIM(d.donor_ename), ''), d.donor_name, '') AS donor_ename,
+               COALESCE(NULLIF(TRIM(d.donor_tel2), ''), NULLIF(TRIM(d.donor_mobile), ''), NULLIF(TRIM(d.donor_tel1), ''), '') AS mobile,
+               COUNT(i.so_id) AS active_so_count,
+               COALESCE(SUM(i.monthly_pay), 0)::float8 AS active_monthly,
+               MIN(s.actual_delay_months) AS min_delay,
+               COALESCE(TO_CHAR(MAX(s.last_paid_month), 'YYYY-MM'), '') AS latest_paid,
+               ARRAY_AGG(i.so_id ORDER BY i.so_id) AS so_ids
+        FROM donor_master d
+        JOIN donor_item i ON i.donor_no = d.donor_no AND i.status_no = 1
+        JOIN vw_standing_orders_summary s ON s.so_id = i.so_id
+        WHERE d.status_no = 2
+        GROUP BY d.donor_no, d.donor_ename, d.donor_name, d.donor_tel2, d.donor_mobile, d.donor_tel1
+        ORDER BY min_delay ASC, active_monthly DESC
+    """))
+    inactive_with_active = []
+    for r in inact_res.fetchall():
+        m = dict(r._mapping)
+        m["active_monthly"] = round(float(m["active_monthly"] or 0), 3)
+        m["so_ids"] = [int(x) for x in (m["so_ids"] or [])]
+        inactive_with_active.append(m)
+
+    act_res = await db.execute(text("""
+        SELECT d.donor_no,
+               COALESCE(NULLIF(TRIM(d.donor_ename), ''), d.donor_name, '') AS donor_ename,
+               COALESCE(NULLIF(TRIM(d.donor_tel2), ''), NULLIF(TRIM(d.donor_mobile), ''), NULLIF(TRIM(d.donor_tel1), ''), '') AS mobile,
+               COUNT(i.so_id) AS inactive_so_count,
+               COALESCE(SUM(i.monthly_pay), 0)::float8 AS inactive_monthly,
+               COALESCE(TO_CHAR(MAX(s.last_paid_month), 'YYYY-MM'), '') AS latest_paid
+        FROM donor_master d
+        JOIN donor_item i ON i.donor_no = d.donor_no
+        JOIN vw_standing_orders_summary s ON s.so_id = i.so_id
+        WHERE d.status_no = 1
+          AND NOT EXISTS (SELECT 1 FROM donor_item i2 WHERE i2.donor_no = d.donor_no AND i2.status_no = 1)
+        GROUP BY d.donor_no, d.donor_ename, d.donor_name, d.donor_tel2, d.donor_mobile, d.donor_tel1
+        ORDER BY d.donor_no ASC
+    """))
+    active_with_no_active_so = []
+    for r in act_res.fetchall():
+        m = dict(r._mapping)
+        m["inactive_monthly"] = round(float(m["inactive_monthly"] or 0), 3)
+        active_with_no_active_so.append(m)
+
+    return {
+        "inactive_with_active": inactive_with_active,
+        "active_with_no_active_so": active_with_no_active_so,
+    }
+
+
+@app.post("/api/settings/so-status-audit/reactivate-donors")
+async def so_status_audit_reactivate_donors_api(payload: DonorBulkStatusSchema, db: AsyncSession = Depends(get_db)):
+    clean_ids = sorted({int(x) for x in (payload.donor_nos or []) if int(x) > 0})
+    if not clean_ids:
+        raise HTTPException(status_code=400, detail="Please select at least one donor to reactivate.")
+    res = await db.execute(text("""
+        UPDATE donor_master
+        SET status_no = 1, last_update = CURRENT_TIMESTAMP
+        WHERE donor_no = ANY(:ids) AND status_no = 2
+    """), {"ids": clean_ids})
+    await db.commit()
+    cnt = int(res.rowcount or 0)
+    return {"status": "success", "updated_count": cnt, "message": f"Reactivated {cnt} donor(s) to Active status."}
+
+
+@app.post("/api/settings/so-status-audit/deactivate-donors")
+async def so_status_audit_deactivate_donors_api(payload: DonorBulkStatusSchema, db: AsyncSession = Depends(get_db)):
+    clean_ids = sorted({int(x) for x in (payload.donor_nos or []) if int(x) > 0})
+    if not clean_ids:
+        raise HTTPException(status_code=400, detail="Please select at least one donor to deactivate.")
+    res = await db.execute(text("""
+        UPDATE donor_master d
+        SET status_no = 2, last_update = CURRENT_TIMESTAMP
+        WHERE d.donor_no = ANY(:ids)
+          AND d.status_no = 1
+          AND NOT EXISTS (SELECT 1 FROM donor_item i WHERE i.donor_no = d.donor_no AND i.status_no = 1)
+    """), {"ids": clean_ids})
+    await db.commit()
+    cnt = int(res.rowcount or 0)
+    return {"status": "success", "updated_count": cnt, "message": f"Set {cnt} donor(s) with no active SOs to Inactive status."}
 
 
 @app.post("/api/settings/risk-config")
@@ -8519,6 +8625,28 @@ async def notifications_summary_api(request: Request, db: AsyncSession = Depends
                 "subtitle": f"Banks: {bank_summary}",
                 "url": "/settings?tab=so_deactivation",
                 "tone": "rose",
+            })
+
+        mismatch_res = await db.execute(text("""
+            SELECT
+                (SELECT COUNT(DISTINCT d.donor_no) FROM donor_master d JOIN donor_item i ON i.donor_no = d.donor_no AND i.status_no = 1 WHERE d.status_no = 2) AS inact_with_act,
+                (SELECT COUNT(*) FROM donor_master d WHERE d.status_no = 1 AND EXISTS (SELECT 1 FROM donor_item i WHERE i.donor_no = d.donor_no) AND NOT EXISTS (SELECT 1 FROM donor_item i WHERE i.donor_no = d.donor_no AND i.status_no = 1)) AS act_no_act
+        """))
+        mm_row = mismatch_res.first()
+        inact_with_act = int(mm_row[0] or 0) if mm_row else 0
+        act_no_act = int(mm_row[1] or 0) if mm_row else 0
+        if inact_with_act > 0 or act_no_act > 0:
+            parts = []
+            if inact_with_act > 0:
+                parts.append(f"{inact_with_act} Inactive donor(s) with Active SO")
+            if act_no_act > 0:
+                parts.append(f"{act_no_act} Active donor(s) with no Active SO")
+            radar_cards.insert(0, {
+                "key": "so_donor_status_audit",
+                "title": "Donor / Standing Order Status Mismatch Detected",
+                "subtitle": " · ".join(parts),
+                "url": "/settings?tab=so_status_audit",
+                "tone": "amber",
             })
 
     if perms.get("cash_followup", "none") != "none" or perms.get("cash_reports", "none") != "none":

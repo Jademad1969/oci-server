@@ -67,6 +67,13 @@
                 <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
                 <span>Status Audit (تدقيق حالة المستقطعين)</span>
             </button>
+            <button type="button" @click="activeTab = 'contact_updates'; if (!cuLoaded) loadContactUpdates()"
+                    :class="activeTab === 'contact_updates' ? 'bg-indigo-700 text-white shadow-xs' : 'bg-white text-indigo-800 border border-indigo-200 hover:bg-indigo-50'"
+                    class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold transition">
+                <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1"/></svg>
+                <span>Contact Updates (طلبات تحديث البيانات)</span>
+                <span x-show="cuPendingCount > 0" class="px-1.5 py-0.2 rounded-full bg-rose-600 text-white font-mono text-[10px] font-extrabold" x-text="cuPendingCount"></span>
+            </button>
         </div>
 
         <!-- Toast Alert -->
@@ -685,6 +692,91 @@
                 </div>
             </div>
         </section>
+
+        <!-- TAB 6: Self-Service Donor Contact Updates Approval Queue (Manager Only) -->
+        <section x-show="activeTab === 'contact_updates'" x-cloak class="bg-white rounded-2xl border border-[#d7d3cb] shadow-2xs overflow-hidden">
+            <div class="px-5 py-4 bg-indigo-50/70 border-b border-indigo-200 flex flex-wrap items-center justify-between gap-3">
+                <div>
+                    <h2 class="text-sm font-bold text-indigo-950">Donor Contact Update Requests (طلبات تحديث بيانات التواصل)</h2>
+                    <p class="text-xs text-slate-600 mt-0.5">Submitted by donors via 48-hour self-service links. Review Old → New values before approving into <code>donor_master</code>.</p>
+                </div>
+                <div class="flex items-center gap-2 text-xs">
+                    <select x-model="cuStatusFilter" @change="loadContactUpdates()" class="h-9 px-3 rounded-xl border border-indigo-300 bg-white font-bold text-indigo-900">
+                        <option value="PENDING">Pending Approval</option>
+                        <option value="APPROVED">Approved</option>
+                        <option value="REJECTED">Rejected</option>
+                        <option value="ALL">All Submitted</option>
+                    </select>
+                    <button type="button" @click="loadContactUpdates()" class="h-9 px-3.5 rounded-xl bg-[#003d58] hover:bg-[#004f72] text-white font-bold transition">Refresh</button>
+                </div>
+            </div>
+
+            <div class="p-5 text-xs">
+                <div class="overflow-x-auto border border-slate-200 rounded-xl">
+                    <table class="w-full text-xs text-left border-collapse">
+                        <thead class="bg-[#003d58] text-white">
+                            <tr>
+                                <th class="py-2.5 px-3">Donor</th>
+                                <th class="py-2.5 px-3 text-center">Submitted / By</th>
+                                <th class="py-2.5 px-3">Requested Changes (Old → New)</th>
+                                <th class="py-2.5 px-3">Donor Notes</th>
+                                <th class="py-2.5 px-3 text-center">Status / Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-100">
+                            <template x-if="cuLoading">
+                                <tr><td colspan="5" class="py-10 text-center text-slate-400 font-semibold">Loading contact update requests...</td></tr>
+                            </template>
+                            <template x-if="!cuLoading && cuRows.length === 0">
+                                <tr><td colspan="5" class="py-10 text-center text-emerald-700 font-bold">No contact update requests in this view.</td></tr>
+                            </template>
+                            <template x-for="req in cuRows" :key="req.request_id">
+                                <tr class="hover:bg-slate-50 align-top">
+                                    <td class="py-2.5 px-3">
+                                        <div class="font-bold text-[#003d58]"><span class="font-mono text-slate-500" x-text="'#' + req.donor_no"></span> <span x-text="req.donor_ename"></span></div>
+                                        <div class="text-[10px] text-slate-500 mt-0.5" x-text="'Link by: ' + req.created_by + ' · Verify: ' + req.verify_mode.toUpperCase()"></div>
+                                    </td>
+                                    <td class="py-2.5 px-3 text-center font-mono text-[11px] text-slate-600">
+                                        <div x-text="req.submitted_at || req.created_at"></div>
+                                    </td>
+                                    <td class="py-2.5 px-3 space-y-1">
+                                        <template x-if="req.new_tel2"><div class="font-mono"><strong class="text-slate-600">Mobile 1:</strong> <span class="line-through text-rose-600" x-text="req.old_tel2 || '—'"></span> → <span class="font-extrabold text-emerald-700" x-text="req.new_tel2"></span></div></template>
+                                        <template x-if="req.new_mobile"><div class="font-mono"><strong class="text-slate-600">Mobile 2:</strong> <span class="line-through text-rose-600" x-text="req.old_mobile || '—'"></span> → <span class="font-extrabold text-emerald-700" x-text="req.new_mobile"></span></div></template>
+                                        <template x-if="req.new_tel1"><div class="font-mono"><strong class="text-slate-600">Phone 1:</strong> <span class="line-through text-rose-600" x-text="req.old_tel1 || '—'"></span> → <span class="font-extrabold text-emerald-700" x-text="req.new_tel1"></span></div></template>
+                                        <template x-if="req.new_cpr"><div class="font-mono"><strong class="text-slate-600">CPR:</strong> <span class="line-through text-rose-600" x-text="req.old_cpr || '—'"></span> → <span class="font-extrabold text-emerald-700" x-text="req.new_cpr"></span></div></template>
+                                        <template x-if="req.new_flat || req.new_building || req.new_road || req.new_block || req.new_p_box">
+                                            <div class="text-[11px] text-slate-700">
+                                                <strong>Address:</strong>
+                                                <span x-show="req.new_flat" x-text="'Flat ' + req.new_flat + ' '"></span>
+                                                <span x-show="req.new_building" x-text="'Bldg ' + req.new_building + ' '"></span>
+                                                <span x-show="req.new_road" x-text="'Road ' + req.new_road + ' '"></span>
+                                                <span x-show="req.new_block" x-text="'Blk ' + req.new_block + ' '"></span>
+                                                <span x-show="req.new_p_box" x-text="'P.O. ' + req.new_p_box"></span>
+                                            </div>
+                                        </template>
+                                    </td>
+                                    <td class="py-2.5 px-3 text-slate-700 max-w-[200px]" x-text="req.donor_notes || '—'"></td>
+                                    <td class="py-2.5 px-3 text-center whitespace-nowrap">
+                                        <template x-if="req.status === 'PENDING'">
+                                            <div class="inline-flex items-center gap-1.5">
+                                                <button type="button" @click="approveContactUpdate(req)" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold transition">Approve</button>
+                                                <button type="button" @click="rejectContactUpdate(req)" class="px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold transition">Reject</button>
+                                            </div>
+                                        </template>
+                                        <template x-if="req.status !== 'PENDING'">
+                                            <div>
+                                                <span :class="req.status === 'APPROVED' ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'" class="px-2.5 py-0.5 rounded-full font-bold text-[10px]" x-text="req.status"></span>
+                                                <div class="text-[10px] text-slate-500 mt-0.5" x-text="(req.reviewed_by || '') + (req.reviewed_at ? ' · ' + req.reviewed_at : '')"></div>
+                                            </div>
+                                        </template>
+                                    </td>
+                                </tr>
+                            </template>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
     </div>
 
     <script>
@@ -711,6 +803,11 @@
                 auditActNoAct: [],
                 auditSelReact: [],
                 auditSelDeact: [],
+                cuLoaded: false,
+                cuLoading: false,
+                cuStatusFilter: 'PENDING',
+                cuPendingCount: 0,
+                cuRows: [],
                 toast: { message: '', type: 'success' },
                 config: {
                     weight_monetary: 35,
@@ -804,6 +901,9 @@
                     } else if (qs.get('tab') === 'so_status_audit') {
                         this.activeTab = 'so_status_audit';
                         this.loadStatusAudit();
+                    } else if (qs.get('tab') === 'contact_updates') {
+                        this.activeTab = 'contact_updates';
+                        this.loadContactUpdates();
                     }
                     const [r1, r2, r3] = await Promise.all([
                         fetch('/api/settings/risk-config'),
@@ -1027,6 +1127,45 @@
                         this.showToast(data.message || 'Donors updated!', 'success');
                         await this.loadStatusAudit();
                     } finally { this.auditExecuting = false; }
+                },
+
+                async loadContactUpdates() {
+                    this.cuLoading = true;
+                    try {
+                        const res = await fetch('/api/settings/contact-updates/list?status_filter=' + encodeURIComponent(this.cuStatusFilter));
+                        if (res.ok) {
+                            const data = await res.json();
+                            this.cuPendingCount = Number(data.pending_count || 0);
+                            this.cuRows = data.rows || [];
+                            this.cuLoaded = true;
+                        }
+                    } finally {
+                        this.cuLoading = false;
+                    }
+                },
+
+                async approveContactUpdate(req) {
+                    const ok = await window.erpConfirm(`Approve and apply contact updates to Donor #${req.donor_no} (${req.donor_ename})?\nهل تريد اعتماد وتحديث بيانات المتبرع #${req.donor_no}؟`, 'warning', 'Approve Contact Update · اعتماد التحديث');
+                    if (!ok) return;
+                    const res = await fetch(`/api/settings/contact-updates/${req.request_id}/approve`, { method: 'POST' });
+                    const data = await res.json();
+                    if (!res.ok) { this.showToast(data.detail || 'Error approving update.', 'error'); return; }
+                    this.showToast(data.message || 'Contact update approved!', 'success');
+                    await this.loadContactUpdates();
+                },
+
+                async rejectContactUpdate(req) {
+                    const note = prompt('Optional rejection reason / سبب الرفض (اختياري):', '');
+                    if (note === null) return;
+                    const res = await fetch(`/api/settings/contact-updates/${req.request_id}/reject`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ review_note: note })
+                    });
+                    const data = await res.json();
+                    if (!res.ok) { this.showToast(data.detail || 'Error rejecting update.', 'error'); return; }
+                    this.showToast(data.message || 'Contact update rejected.', 'success');
+                    await this.loadContactUpdates();
                 }
             };
         }

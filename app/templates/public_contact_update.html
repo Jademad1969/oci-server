@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>تحديث بيانات التواصل — جمعية اكتشف الإسلام</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Cairo', 'Inter', sans-serif; background: #f4f7f9; }
+        [x-cloak] { display: none !important; }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col items-center justify-center p-4 text-slate-800" x-data="publicUpdateApp()">
+
+    <div class="w-full max-w-lg bg-white rounded-2xl shadow-xl border border-slate-200 overflow-hidden">
+        <!-- Brand Header -->
+        <div class="px-6 py-5 text-white flex items-center gap-3.5" style="background: linear-gradient(135deg, #00354d, #005275);">
+            <img src="/static/logo.webp" alt="Discover Islam Society" class="w-12 h-12 rounded-xl bg-white/95 p-1 object-contain shrink-0">
+            <div>
+                <h1 class="text-base font-extrabold leading-snug">جمعية اكتشف الإسلام — البحرين</h1>
+                <p class="text-xs text-amber-200 font-semibold">نموذج تحديث بيانات التواصل للمتبرع الكريم · Donor Contact Update</p>
+            </div>
+        </div>
+
+        <div class="p-6">
+            {% if state == 'invalid' %}
+            <div class="text-center py-8 space-y-2">
+                <div class="text-4xl">⚠️</div>
+                <h2 class="text-base font-extrabold text-rose-700">الرابط غير صالح</h2>
+                <p class="text-xs text-slate-600">تأكد من فتح الرابط الكامل المرسل من جمعية اكتشف الإسلام أو تواصل معنا لطلب رابط جديد.</p>
+            </div>
+            {% elif state == 'expired' %}
+            <div class="text-center py-8 space-y-2">
+                <div class="text-4xl">⏳</div>
+                <h2 class="text-base font-extrabold text-amber-800">انتهت صلاحية هذا الرابط</h2>
+                <p class="text-xs text-slate-600">حفاظاً على خصوصيتك، صلاحية الرابط مؤقتة (48 ساعة). يرجى التواصل مع الجمعية لإرسال رابط جديد.</p>
+            </div>
+            {% elif state == 'used' %}
+            <div class="text-center py-8 space-y-2">
+                <div class="text-4xl">✅</div>
+                <h2 class="text-base font-extrabold text-emerald-700">تم استلام تحديث بياناتك مسبقاً</h2>
+                <p class="text-xs text-slate-600">شكراً جزيلاً لك! تم استلام طلبك بنجاح وهو قيد المراجعة والاعتماد لدى إدارة الجمعية.</p>
+            </div>
+            {% else %}
+
+            <!-- Greeting -->
+            <div class="mb-5 p-3.5 rounded-xl bg-[#fffaea] border border-[#d29535]/40 text-xs leading-relaxed text-[#003d58]">
+                <div class="font-extrabold text-sm mb-0.5">السلام عليكم ورحمة الله وبركاته، {{ greeting_name }}</div>
+                <p class="text-slate-700">نشكر لكم دعمكم الكريم لجمعية اكتشف الإسلام. يرجى إتمام خطوة التحقق السريعة أدناه لتحديث بيانات التواصل الخاصة بكم بأمان.</p>
+            </div>
+
+            <!-- STEP 1: Verification -->
+            <div x-show="step === 1" class="space-y-4">
+                <div>
+                    <label class="block text-xs font-extrabold text-[#003d58] mb-1.5">
+                        {% if verify_mode == 'cpr' %}
+                        أدخل آخر 4 أرقام من الرقم الشخصي (CPR) الخاص بك:
+                        {% else %}
+                        أدخل رمز التحقق (4 أرقام) المرفق في الرسالة:
+                        {% endif %}
+                    </label>
+                    <input type="text" inputmode="numeric" maxlength="6" x-model="code" @keydown.enter="verifyCode()"
+                           placeholder="••••" dir="ltr"
+                           class="w-full h-12 text-center text-xl tracking-[0.4em] font-mono font-extrabold bg-slate-50 border-2 border-slate-300 focus:border-[#003d58] focus:bg-white rounded-xl outline-none">
+                </div>
+
+                <div x-show="errorMsg" x-cloak class="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold" x-text="errorMsg"></div>
+
+                <button type="button" @click="verifyCode()" :disabled="busy"
+                        class="w-full h-11 rounded-xl bg-[#003d58] hover:bg-[#004f72] disabled:opacity-50 text-white text-sm font-extrabold shadow-xs transition">
+                    <span x-text="busy ? 'جاري التحقق...' : 'تحقق والمتابعة'"></span>
+                </button>
+            </div>
+
+            <!-- STEP 2: Contact Update Form -->
+            <form x-show="step === 2" x-cloak @submit.prevent="submitUpdate()" class="space-y-4 text-xs">
+                <div class="p-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 font-bold">
+                    ✓ تم التحقق بنجاح — يرجى إدخال البيانات التي ترغب في تحديثها (الحقول الفارغة لن تتغير).
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block font-bold text-[#003d58] mb-1">رقم الجوال الأساسي / الواتساب (Mobile 1) *</label>
+                        <input type="tel" dir="ltr" x-model="form.new_tel2" placeholder="3XXXXXXX" maxlength="20"
+                               class="w-full h-10 px-3 rounded-xl border border-slate-300 font-mono font-bold text-left">
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 mb-1">رقم جوال إضافي (Mobile 2)</label>
+                        <input type="tel" dir="ltr" x-model="form.new_mobile" placeholder="3XXXXXXX" maxlength="20"
+                               class="w-full h-10 px-3 rounded-xl border border-slate-300 font-mono font-bold text-left">
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 mb-1">هاتف المنزل / العمل (Phone 1)</label>
+                        <input type="tel" dir="ltr" x-model="form.new_tel1" placeholder="17XXXXXX" maxlength="20"
+                               class="w-full h-10 px-3 rounded-xl border border-slate-300 font-mono font-bold text-left">
+                    </div>
+                    <div x-show="needsCpr">
+                        <label class="block font-bold text-[#003d58] mb-1">الرقم الشخصي CPR (اختياري لاستكمال الملف)</label>
+                        <input type="text" inputmode="numeric" dir="ltr" x-model="form.new_cpr" placeholder="9 digits" maxlength="9"
+                               class="w-full h-10 px-3 rounded-xl border border-slate-300 font-mono font-bold text-left">
+                    </div>
+                </div>
+
+                <!-- Optional Address Update -->
+                <div class="pt-3 border-t border-slate-200 space-y-2.5">
+                    <div class="font-extrabold text-[#003d58]">تحديث العنوان (اختياري):</div>
+                    <div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                        <div>
+                            <label class="block font-semibold text-slate-600 mb-1">الشقة / Flat</label>
+                            <input type="number" dir="ltr" x-model="form.new_flat" class="w-full h-9 px-2.5 rounded-lg border border-slate-300 font-mono text-center">
+                        </div>
+                        <div>
+                            <label class="block font-semibold text-slate-600 mb-1">المبنى / Building</label>
+                            <input type="text" dir="ltr" x-model="form.new_building" class="w-full h-9 px-2.5 rounded-lg border border-slate-300 font-mono text-center">
+                        </div>
+                        <div>
+                            <label class="block font-semibold text-slate-600 mb-1">الطريق / Road</label>
+                            <input type="text" dir="ltr" x-model="form.new_road" class="w-full h-9 px-2.5 rounded-lg border border-slate-300 font-mono text-center">
+                        </div>
+                        <div>
+                            <label class="block font-semibold text-slate-600 mb-1">المجمع / Block</label>
+                            <input type="number" dir="ltr" x-model="form.new_block" class="w-full h-9 px-2.5 rounded-lg border border-slate-300 font-mono text-center">
+                        </div>
+                        <div>
+                            <label class="block font-semibold text-slate-600 mb-1">صندوق البريد / P.O. Box</label>
+                            <input type="number" dir="ltr" x-model="form.new_p_box" class="w-full h-9 px-2.5 rounded-lg border border-slate-300 font-mono text-center">
+                        </div>
+                        <div>
+                            <label class="block font-semibold text-slate-600 mb-1">نوع العنوان</label>
+                            <select x-model="form.new_address_type" class="w-full h-9 px-2 rounded-lg border border-slate-300 bg-white">
+                                <option value="">-- بدون تغيير --</option>
+                                <option value="1">المنزل (Home)</option>
+                                <option value="2">صندوق بريد (P.O. Box)</option>
+                                <option value="3">العمل (Work)</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block font-bold text-slate-700 mb-1">ملاحظات إضافية (اختياري)</label>
+                    <textarea x-model="form.donor_notes" rows="2" maxlength="300" placeholder="أي ملاحظة تود إيصالها للجمعية..."
+                              class="w-full px-3 py-2 rounded-xl border border-slate-300"></textarea>
+                </div>
+
+                <div x-show="errorMsg" x-cloak class="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 font-bold" x-text="errorMsg"></div>
+
+                <button type="submit" :disabled="busy"
+                        class="w-full h-11 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-sm font-extrabold shadow-xs transition">
+                    <span x-text="busy ? 'جاري الإرسال...' : 'إرسال طلب التحديث'"></span>
+                </button>
+            </form>
+
+            <!-- STEP 3: Done -->
+            <div x-show="step === 3" x-cloak class="text-center py-8 space-y-3">
+                <div class="text-5xl">🎉</div>
+                <h2 class="text-lg font-extrabold text-emerald-700">تم استلام بياناتك بنجاح!</h2>
+                <p class="text-xs text-slate-600 leading-relaxed">
+                    جزاكم الله خيراً على تعاونكم. سيتم مراجعة واعتماد التحديث من قِبل إدارة جمعية اكتشف الإسلام قريباً.
+                </p>
+            </div>
+            {% endif %}
+        </div>
+
+        <div class="px-6 py-3 bg-slate-50 border-t border-slate-200 text-center text-[11px] text-slate-500">
+            Discover Islam Society · Bahrain — Secure Self-Service Portal
+        </div>
+    </div>
+
+    <script>
+        function publicUpdateApp() {
+            return {
+                token: {{ token | tojson }},
+                step: 1,
+                code: '',
+                needsCpr: false,
+                busy: false,
+                errorMsg: '',
+                form: {
+                    new_tel1: '',
+                    new_tel2: '',
+                    new_mobile: '',
+                    new_cpr: '',
+                    new_address_type: '',
+                    new_flat: '',
+                    new_building: '',
+                    new_road: '',
+                    new_block: '',
+                    new_p_box: '',
+                    donor_notes: ''
+                },
+                async verifyCode() {
+                    this.errorMsg = '';
+                    if (!this.code.trim()) {
+                        this.errorMsg = 'يرجى إدخال رمز التحقق أولاً.';
+                        return;
+                    }
+                    this.busy = true;
+                    try {
+                        const res = await fetch(`/api/public/contact-update/${encodeURIComponent(this.token)}/verify`, {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ code: this.code.trim() })
+                        });
+                        const data = await res.json();
+                        if (!res.ok) {
+                            this.errorMsg = data.detail || 'رمز التحقق غير صحيح.';
+                            return;
+                        }
+                        this.needsCpr = Boolean(data.needs_cpr);
+                        this.step = 2;
+                    } catch (e) {
+                        this.errorMsg = 'حدث خطأ في الاتصال. يرجى المحاولة مرة أخرى.';
+                    } finally {
+                        this.busy = false;
+                    }
+                },
+                async submitUpdate() {
+                    this.errorMsg = '';
+                    const hasAny = Boolean(
+                        this.form.new_tel1.trim() || this.form.new_tel2.trim() || this.form.new_mobile.trim() ||
+                        this.form.new_cpr.trim() || String(this.form.new_flat).trim() || this.form.new_building.trim() ||
+                        this.form.new_road.trim() || String(this.form.new_block).trim() || String(this.form.new_p_box).trim()
+                    );
+                    if (!hasAny) {
+                        this.errorMsg = 'يرجى إدخال رقم تواصل واحد على الأقل أو بيانات العنوان المراد تحديثها.';
+                        return;
+                    }
+                    this.busy = true;
+                    try {
+                        const res = await fetch(`/api/public/contact-update/${encodeURIComponent(this.token)}/submit`, {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ code: this.code.trim(), ...this.form })
+                        });
+                        const data = await res.json();
+                        if (!res.ok) {
+                            this.errorMsg = data.detail || 'تعذر إرسال الطلب.';
+                            return;
+                        }
+                        this.step = 3;
+                    } catch (e) {
+                        this.errorMsg = 'حدث خطأ في الاتصال. يرجى المحاولة مرة أخرى.';
+                    } finally {
+                        this.busy = false;
+                    }
+                }
+            };
+        }
+    </script>
+</body>
+</html>

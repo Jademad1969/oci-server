@@ -8,7 +8,7 @@ from sqlalchemy import text
 from pydantic import BaseModel, field_validator
 from typing import Optional, Any
 from datetime import date, datetime, time
-import hashlib, hmac, json, base64, os
+import hashlib, hmac, json, base64, os, re, secrets
 
 from app.database import get_db, DATABASE_URL
 
@@ -194,7 +194,7 @@ async def auth_and_rbac_middleware(request: Request, call_next):
     page_key = resolve_page_key(path)
     request.state.current_page_key = page_key
 
-    if path in public_paths or path.startswith("/static/"):
+    if path in public_paths or path.startswith("/static/") or path.startswith("/update-contact/") or path.startswith("/api/public/contact-update/"):
         return await call_next(request)
 
     if not user:
@@ -220,6 +220,11 @@ async def auth_and_rbac_middleware(request: Request, call_next):
         for sk in ("followup", "so_delayed", "donors", "so_dashboard"):
             if page_perms.get(sk, "none") != "none":
                 access_level = "view"
+                break
+    if path.startswith("/api/donors/") and path.endswith("/contact-update-link") and request.method == "POST":
+        for sk in ("followup", "so_delayed", "donors", "system_settings"):
+            if page_perms.get(sk, "none") != "none":
+                access_level = "edit"
                 break
     request.state.current_page_access = access_level
 
@@ -7482,6 +7487,330 @@ async def so_status_audit_deactivate_donors_api(payload: DonorBulkStatusSchema, 
     return {"status": "success", "updated_count": cnt, "message": f"Set {cnt} donor(s) with no active SOs to Inactive status."}
 
 
+# =================================================================================
+# SELF-SERVICE DONOR CONTACT UPDATE (48h Single-Use Link -> Staging -> Manager Approval)
+# =================================================================================
+
+class PublicContactVerifySchema(BaseModel):
+    code: str
+
+
+class PublicContactSubmitSchema(BaseModel):
+    code: str
+    new_tel1: Optional[str] = ""
+    new_tel2: Optional[str] = ""
+    new_mobile: Optional[str] = ""
+    new_cpr: Optional[str] = ""
+    new_address_type: Optional[Any] = None
+    new_flat: Optional[Any] = None
+    new_building: Optional[str] = ""
+    new_road: Optional[str] = ""
+    new_block: Optional[Any] = None
+    new_p_box: Optional[Any] = None
+    donor_notes: Optional[str] = ""
+
+
+class ContactUpdateRejectSchema(BaseModel):
+    review_note: Optional[str] = ""
+
+
+@app.post("/api/donors/{donor_no}/contact-update-link")
+async def generate_contact_update_link_api(donor_no: int, request: Request, db: AsyncSession = Depends(get_db)):
+    d_res = await db.execute(text("""
+        SELECT donor_no,
+               COALESCE(donor_name, '') AS donor_name,
+               COALESCE(NULLIF(TRIM(donor_ename), ''), donor_name, '') AS donor_ename,
+               COALESCE(donor_cpr, '') AS donor_cpr,
+               COALESCE(donor_tel1, '') AS donor_tel1,
+               COALESCE(donor_tel2, '') AS donor_tel2,
+               COALESCE(donor_mobile, '') AS donor_mobile
+        FROM donor_master
+        WHERE donor_no = :dno
+    """), {"dno": int(donor_no)})
+    donor = d_res.first()
+    if not donor:
+        raise HTTPException(status_code=404, detail="Donor not found")
+    d = dict(donor._mapping)
+
+    cpr_digits = re.sub(r"\D", "", d["donor_cpr"] or "")
+    if len(cpr_digits) >= 4:
+        verify_mode = "cpr"
+        pin_code = None
+    else:
+        verify_mode = "pin"
+        pin_code = str(secrets.randbelow(9000) + 1000)
+
+    token = secrets.token_urlsafe(24)
+    uname = (request.state.user or {}).get("username") or "AGENT"
+
+    ins_res = await db.execute(text("""
+        INSERT INTO donor_contact_update_requests (
+            donor_no, token, verify_mode, pin_code, status, expires_at, created_by
+        ) VALUES (
+            :dno, :tok, :vmode, :pin, 'LINK_SENT', CURRENT_TIMESTAMP + INTERVAL '48 hours', :uby
+        )
+        RETURNING request_id, TO_CHAR(expires_at, 'YYYY-MM-DD HH24:MI') AS expires_str
+    """), {"dno": int(donor_no), "tok": token, "vmode": verify_mode, "pin": pin_code, "uby": uname})
+    ins_row = ins_res.first()
+    await db.commit()
+
+    proto = request.headers.get("x-forwarded-proto") or request.url.scheme or "https"
+    host = request.headers.get("x-forwarded-host") or request.headers.get("host") or request.url.netloc
+    link_url = f"{proto}://{host}/update-contact/{token}"
+
+    display_name = d["donor_name"] or d["donor_ename"] or "المتبرع الكريم"
+    if verify_mode == "cpr":
+        verify_hint = "للتحقق، يرجى إدخال آخر 4 أرقام من الرقم الشخصي (CPR)."
+    else:
+        verify_hint = f"رمز التحقق الخاص بك هو: {pin_code}"
+
+    ready_message = (
+        f"السلام عليكم ورحمة الله وبركاته،\n"
+        f"الأخ/الأخت الفاضل/ة {display_name} حفظكم الله،\n"
+        f"نشكر لكم دعمكم الكريم لجمعية اكتشف الإسلام بالبحرين، ونأمل التكرم بتحديث بيانات التواصل الخاصة بكم عبر الرابط الآمن التالي (صالح لمدة 48 ساعة):\n"
+        f"{link_url}\n\n"
+        f"{verify_hint}\n"
+        f"جزاكم الله خيراً."
+    )
+
+    return {
+        "request_id": int(ins_row[0]),
+        "donor_no": int(donor_no),
+        "donor_name": display_name,
+        "phones": [d["donor_tel2"], d["donor_mobile"], d["donor_tel1"]],
+        "url": link_url,
+        "verify_mode": verify_mode,
+        "pin_code": pin_code,
+        "expires_at": ins_row[1],
+        "ready_message": ready_message,
+    }
+
+
+@app.get("/update-contact/{token}", response_class=HTMLResponse)
+async def public_contact_update_page(token: str, request: Request, db: AsyncSession = Depends(get_db)):
+    res = await db.execute(text("""
+        SELECT r.request_id, r.donor_no, r.verify_mode, r.status,
+               (r.expires_at < CURRENT_TIMESTAMP) AS is_expired,
+               COALESCE(NULLIF(TRIM(d.f_nm), ''), SPLIT_PART(COALESCE(d.donor_name, d.donor_ename, ''), ' ', 1), 'المتبرع الكريم') AS first_name
+        FROM donor_contact_update_requests r
+        JOIN donor_master d ON d.donor_no = r.donor_no
+        WHERE r.token = :tok
+    """), {"tok": token})
+    row = res.first()
+    if not row:
+        state = "invalid"
+        verify_mode = "pin"
+        greeting_name = ""
+    else:
+        m = row._mapping
+        verify_mode = m["verify_mode"]
+        greeting_name = f"الفاضل/ة {m['first_name']}"
+        if m["status"] != "LINK_SENT":
+            state = "used"
+        elif m["is_expired"]:
+            state = "expired"
+        else:
+            state = "active"
+
+    return templates.TemplateResponse("public_contact_update.html", {
+        "request": request,
+        "token": token,
+        "state": state,
+        "verify_mode": verify_mode,
+        "greeting_name": greeting_name,
+    })
+
+
+async def _validate_public_token_and_code(db: AsyncSession, token: str, code: str) -> dict:
+    res = await db.execute(text("""
+        SELECT r.request_id, r.donor_no, r.verify_mode, r.pin_code, r.failed_attempts, r.status,
+               (r.expires_at < CURRENT_TIMESTAMP) AS is_expired,
+               COALESCE(d.donor_cpr, '') AS donor_cpr
+        FROM donor_contact_update_requests r
+        JOIN donor_master d ON d.donor_no = r.donor_no
+        WHERE r.token = :tok
+    """), {"tok": token})
+    row = res.first()
+    if not row:
+        raise HTTPException(status_code=404, detail="الرابط غير صالح.")
+    m = dict(row._mapping)
+    if m["status"] != "LINK_SENT":
+        raise HTTPException(status_code=400, detail="تم استخدام هذا الرابط مسبقاً.")
+    if m["is_expired"]:
+        raise HTTPException(status_code=400, detail="انتهت صلاحية هذا الرابط (48 ساعة).")
+    if int(m["failed_attempts"] or 0) >= 5:
+        raise HTTPException(status_code=429, detail="تم إيقاف الرابط لتجاوز عدد المحاولات المسموح بها. يرجى طلب رابط جديد.")
+
+    entered = re.sub(r"\D", "", code or "")
+    if m["verify_mode"] == "cpr":
+        expected = re.sub(r"\D", "", m["donor_cpr"] or "")[-4:]
+    else:
+        expected = re.sub(r"\D", "", m["pin_code"] or "")
+
+    if not entered or entered != expected:
+        await db.execute(text("UPDATE donor_contact_update_requests SET failed_attempts = failed_attempts + 1 WHERE request_id = :rid"), {"rid": m["request_id"]})
+        await db.commit()
+        raise HTTPException(status_code=400, detail="رمز التحقق غير صحيح. يرجى التأكد والمحاولة مرة أخرى.")
+
+    return m
+
+
+@app.post("/api/public/contact-update/{token}/verify")
+async def public_contact_verify_api(token: str, payload: PublicContactVerifySchema, db: AsyncSession = Depends(get_db)):
+    m = await _validate_public_token_and_code(db, token, payload.code)
+    cpr_digits = re.sub(r"\D", "", m.get("donor_cpr") or "")
+    return {"verified": True, "needs_cpr": len(cpr_digits) < 4}
+
+
+@app.post("/api/public/contact-update/{token}/submit")
+async def public_contact_submit_api(token: str, payload: PublicContactSubmitSchema, request: Request, db: AsyncSession = Depends(get_db)):
+    m = await _validate_public_token_and_code(db, token, payload.code)
+    client_ip = (request.headers.get("x-forwarded-for") or (request.client.host if request.client else ""))[:64]
+
+    await db.execute(text("""
+        UPDATE donor_contact_update_requests
+        SET status           = 'PENDING',
+            submitted_at     = CURRENT_TIMESTAMP,
+            submitted_ip     = :ip,
+            new_tel1         = NULLIF(TRIM(:tel1), ''),
+            new_tel2         = NULLIF(TRIM(:tel2), ''),
+            new_mobile       = NULLIF(TRIM(:mob), ''),
+            new_cpr          = NULLIF(TRIM(:cpr), ''),
+            new_address_type = :atype,
+            new_flat         = :flat,
+            new_building     = NULLIF(TRIM(:bldg), ''),
+            new_road         = NULLIF(TRIM(:road), ''),
+            new_block        = :blk,
+            new_p_box        = :pbox,
+            donor_notes      = NULLIF(TRIM(:notes), '')
+        WHERE request_id = :rid AND status = 'LINK_SENT'
+    """), {
+        "rid": m["request_id"],
+        "ip": client_ip,
+        "tel1": (payload.new_tel1 or "")[:30],
+        "tel2": (payload.new_tel2 or "")[:30],
+        "mob": (payload.new_mobile or "")[:30],
+        "cpr": re.sub(r"\D", "", payload.new_cpr or "")[:9],
+        "atype": _to_int_or_none(payload.new_address_type),
+        "flat": _to_int_or_none(payload.new_flat),
+        "bldg": (payload.new_building or "")[:30],
+        "road": (payload.new_road or "")[:30],
+        "blk": _to_int_or_none(payload.new_block),
+        "pbox": _to_int_or_none(payload.new_p_box),
+        "notes": (payload.donor_notes or "")[:300],
+    })
+    await db.commit()
+    return {"status": "success"}
+
+
+@app.get("/api/settings/contact-updates/list")
+async def list_contact_update_requests_api(status_filter: str = "PENDING", db: AsyncSession = Depends(get_db)):
+    sf = (status_filter or "PENDING").upper()
+    if sf == "ALL":
+        where_sql = "r.status IN ('PENDING', 'APPROVED', 'REJECTED')"
+    elif sf in ("PENDING", "APPROVED", "REJECTED", "LINK_SENT"):
+        where_sql = f"r.status = '{sf}'"
+    else:
+        where_sql = "r.status = 'PENDING'"
+
+    res = await db.execute(text(f"""
+        SELECT r.request_id, r.donor_no, r.verify_mode, r.status, r.created_by,
+               TO_CHAR(r.created_at, 'YYYY-MM-DD HH24:MI') AS created_at,
+               TO_CHAR(r.submitted_at, 'YYYY-MM-DD HH24:MI') AS submitted_at,
+               TO_CHAR(r.reviewed_at, 'YYYY-MM-DD HH24:MI') AS reviewed_at,
+               COALESCE(r.reviewed_by, '') AS reviewed_by,
+               COALESCE(r.review_note, '') AS review_note,
+               COALESCE(r.new_tel1, '') AS new_tel1,
+               COALESCE(r.new_tel2, '') AS new_tel2,
+               COALESCE(r.new_mobile, '') AS new_mobile,
+               COALESCE(r.new_cpr, '') AS new_cpr,
+               r.new_address_type, r.new_flat,
+               COALESCE(r.new_building, '') AS new_building,
+               COALESCE(r.new_road, '') AS new_road,
+               r.new_block, r.new_p_box,
+               COALESCE(r.donor_notes, '') AS donor_notes,
+               COALESCE(NULLIF(TRIM(d.donor_ename), ''), d.donor_name, '') AS donor_ename,
+               COALESCE(d.donor_name, '') AS donor_name,
+               COALESCE(d.donor_tel1, '') AS old_tel1,
+               COALESCE(d.donor_tel2, '') AS old_tel2,
+               COALESCE(d.donor_mobile, '') AS old_mobile,
+               COALESCE(d.donor_cpr, '') AS old_cpr,
+               d.address_type AS old_address_type,
+               d.donor_flat AS old_flat,
+               COALESCE(d.donor_building, '') AS old_building,
+               COALESCE(d.donor_road, '') AS old_road,
+               d.donor_block AS old_block,
+               d.donor_p_box AS old_p_box
+        FROM donor_contact_update_requests r
+        JOIN donor_master d ON d.donor_no = r.donor_no
+        WHERE {where_sql}
+        ORDER BY COALESCE(r.submitted_at, r.created_at) DESC
+        LIMIT 200
+    """))
+    rows = [dict(r._mapping) for r in res.fetchall()]
+    cnt_res = await db.execute(text("SELECT COUNT(*) FROM donor_contact_update_requests WHERE status = 'PENDING'"))
+    pending_count = int(cnt_res.scalar() or 0)
+    return {"pending_count": pending_count, "rows": rows}
+
+
+@app.post("/api/settings/contact-updates/{request_id}/approve")
+async def approve_contact_update_api(request_id: int, request: Request, db: AsyncSession = Depends(get_db)):
+    uname = (request.state.user or {}).get("username") or "ADMIN"
+    res = await db.execute(text("SELECT * FROM donor_contact_update_requests WHERE request_id = :rid"), {"rid": int(request_id)})
+    req = res.first()
+    if not req:
+        raise HTTPException(status_code=404, detail="Request not found.")
+    m = dict(req._mapping)
+    if m["status"] != "PENDING":
+        raise HTTPException(status_code=400, detail="Only PENDING requests can be approved.")
+
+    updates = []
+    params: dict[str, Any] = {"dno": int(m["donor_no"])}
+    field_map = [
+        ("new_tel1", "donor_tel1"),
+        ("new_tel2", "donor_tel2"),
+        ("new_mobile", "donor_mobile"),
+        ("new_cpr", "donor_cpr"),
+        ("new_address_type", "address_type"),
+        ("new_flat", "donor_flat"),
+        ("new_building", "donor_building"),
+        ("new_road", "donor_road"),
+        ("new_block", "donor_block"),
+        ("new_p_box", "donor_p_box"),
+    ]
+    for src, dst in field_map:
+        val = m.get(src)
+        if val is not None and str(val).strip() != "":
+            updates.append(f"{dst} = :{dst}")
+            params[dst] = val
+
+    if updates:
+        updates.append("last_update = CURRENT_TIMESTAMP")
+        await db.execute(text(f"UPDATE donor_master SET {', '.join(updates)} WHERE donor_no = :dno"), params)
+
+    await db.execute(text("""
+        UPDATE donor_contact_update_requests
+        SET status = 'APPROVED', reviewed_by = :uby, reviewed_at = CURRENT_TIMESTAMP
+        WHERE request_id = :rid
+    """), {"uby": uname, "rid": int(request_id)})
+    await db.commit()
+    return {"status": "success", "message": f"Approved and updated Donor #{m['donor_no']} contact details."}
+
+
+@app.post("/api/settings/contact-updates/{request_id}/reject")
+async def reject_contact_update_api(request_id: int, payload: ContactUpdateRejectSchema, request: Request, db: AsyncSession = Depends(get_db)):
+    uname = (request.state.user or {}).get("username") or "ADMIN"
+    res = await db.execute(text("""
+        UPDATE donor_contact_update_requests
+        SET status = 'REJECTED', reviewed_by = :uby, reviewed_at = CURRENT_TIMESTAMP, review_note = :note
+        WHERE request_id = :rid AND status = 'PENDING'
+    """), {"uby": uname, "note": (payload.review_note or "")[:250], "rid": int(request_id)})
+    if not res.rowcount:
+        raise HTTPException(status_code=400, detail="Request not found or not PENDING.")
+    await db.commit()
+    return {"status": "success", "message": "Contact update request rejected."}
+
+
 @app.post("/api/settings/risk-config")
 async def save_cash_risk_config_api(payload: CashRiskConfigSchema, request: Request, db: AsyncSession = Depends(get_db)):
     total_w = payload.weight_monetary + payload.weight_frequency + payload.weight_recency + payload.weight_followup
@@ -8648,6 +8977,20 @@ async def notifications_summary_api(request: Request, db: AsyncSession = Depends
                 "url": "/settings?tab=so_status_audit",
                 "tone": "amber",
             })
+
+        try:
+            cu_res = await db.execute(text("SELECT COUNT(*) FROM donor_contact_update_requests WHERE status = 'PENDING'"))
+            cu_cnt = int(cu_res.scalar() or 0)
+            if cu_cnt > 0:
+                radar_cards.insert(0, {
+                    "key": "donor_contact_updates",
+                    "title": f"{cu_cnt} Donor Contact Update Request(s) Pending Approval",
+                    "subtitle": "Review and approve self-service contact updates from donors",
+                    "url": "/settings?tab=contact_updates",
+                    "tone": "blue",
+                })
+        except Exception:
+            pass
 
     if perms.get("cash_followup", "none") != "none" or perms.get("cash_reports", "none") != "none":
         radar_cards.append({

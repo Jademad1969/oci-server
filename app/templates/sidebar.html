@@ -1493,5 +1493,111 @@
 </body></html>`);
             w.document.close();
         };
+
+        // Shared Contact Update Link Generator Modal (48h Single-Use Link: CPR-last-4 or 4-digit PIN)
+        let _erpCuLinkData = null;
+
+        function ensureCuLinkModal() {
+            let el = document.getElementById('erp-cu-link-overlay');
+            if (el) return el;
+            el = document.createElement('div');
+            el.id = 'erp-cu-link-overlay';
+            el.className = 'fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-[92] hidden items-center justify-center p-4';
+            el.innerHTML = `
+                <div class="bg-white rounded-2xl shadow-2xl border border-[#d7d3cb] max-w-lg w-full overflow-hidden" onclick="event.stopPropagation()">
+                    <div class="px-5 py-3.5 text-white flex items-center justify-between gap-2" style="background: linear-gradient(135deg, #00354d, #004e70);">
+                        <div>
+                            <h3 class="text-sm font-extrabold">🔗 Self-Service Contact Update Link</h3>
+                            <p id="erp-cul-sub" class="text-[11px] text-amber-200 mt-0.5"></p>
+                        </div>
+                        <button type="button" onclick="window.erpCloseCuLinkModal()" class="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white text-xs font-bold">✕</button>
+                    </div>
+                    <div id="erp-cul-body" class="p-5 space-y-3.5 text-xs"></div>
+                </div>
+            `;
+            el.addEventListener('click', () => window.erpCloseCuLinkModal());
+            document.body.appendChild(el);
+            return el;
+        }
+
+        window.erpCloseCuLinkModal = function() {
+            const el = document.getElementById('erp-cu-link-overlay');
+            if (el) { el.classList.add('hidden'); el.classList.remove('flex'); }
+        };
+
+        window.erpCopyCuText = async function(kind) {
+            if (!_erpCuLinkData) return;
+            const txt = kind === 'url' ? _erpCuLinkData.url : _erpCuLinkData.ready_message;
+            try {
+                await navigator.clipboard.writeText(txt);
+                const statusEl = document.getElementById('erp-cul-copied');
+                if (statusEl) {
+                    statusEl.textContent = kind === 'url' ? '✓ تم نسخ الرابط فقط!' : '✓ تم نسخ الرسالة الكاملة مع الرابط!';
+                    statusEl.classList.remove('hidden');
+                }
+            } catch (e) {
+                alert('Copy failed — please copy manually from the box.');
+            }
+        };
+
+        window.erpSendCuWhatsApp = async function() {
+            if (!_erpCuLinkData) return;
+            await window.erpOpenWhatsApp({
+                donorNo: _erpCuLinkData.donor_no,
+                phones: _erpCuLinkData.phones || [],
+                donorName: _erpCuLinkData.donor_name,
+                customMessage: _erpCuLinkData.ready_message
+            });
+        };
+
+        window.erpGenerateContactUpdateLink = async function(donorNo) {
+            const el = ensureCuLinkModal();
+            const sub = document.getElementById('erp-cul-sub');
+            const body = document.getElementById('erp-cul-body');
+            sub.textContent = 'Donor #' + donorNo;
+            body.innerHTML = '<div class="py-8 text-center text-slate-500 font-semibold">Generating secure 48-hour update link...</div>';
+            _erpCuLinkData = null;
+            el.classList.remove('hidden');
+            el.classList.add('flex');
+
+            try {
+                const res = await fetch(`/api/donors/${encodeURIComponent(donorNo)}/contact-update-link`, { method: 'POST' });
+                const data = await res.json();
+                if (!res.ok) {
+                    body.innerHTML = `<div class="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 font-bold">${_sohEsc(data.detail || 'Error generating link.')}</div>`;
+                    return;
+                }
+                _erpCuLinkData = data;
+                sub.textContent = `Donor #${data.donor_no} — ${data.donor_name} · Valid 48h (Single-Use)`;
+                const verifyBadge = data.verify_mode === 'cpr'
+                    ? '<span class="px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 font-bold">Verification: Last 4 digits of CPR</span>'
+                    : `<span class="px-2.5 py-1 rounded-lg bg-amber-50 border border-amber-300 text-amber-900 font-bold">Verification PIN (No CPR on file): <strong class="font-mono text-sm ml-1">${_sohEsc(data.pin_code)}</strong></span>`;
+
+                body.innerHTML = `
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        ${verifyBadge}
+                        <span class="text-[11px] font-mono text-slate-500">Expires: ${_sohEsc(data.expires_at)}</span>
+                    </div>
+                    <div>
+                        <label class="block font-bold text-[#003d58] mb-1">Secure Update Link</label>
+                        <div class="flex items-center gap-1.5">
+                            <input type="text" readonly value="${_sohEsc(data.url)}" class="flex-1 h-9 px-2.5 rounded-lg bg-slate-50 border border-slate-300 font-mono text-[11px]">
+                            <button type="button" onclick="window.erpCopyCuText('url')" class="h-9 px-3 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 font-bold text-[#003d58]">Copy Link</button>
+                        </div>
+                    </div>
+                    <div>
+                        <label class="block font-bold text-[#003d58] mb-1">Ready Arabic Message (لإرسالها للمتبرع)</label>
+                        <textarea rows="5" readonly dir="rtl" class="w-full p-2.5 rounded-lg bg-[#faf8f2] border border-[#d7d3cb] text-xs leading-relaxed">${_sohEsc(data.ready_message)}</textarea>
+                    </div>
+                    <div id="erp-cul-copied" class="hidden p-2 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 font-bold text-center"></div>
+                    <div class="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                        <button type="button" onclick="window.erpCopyCuText('msg')" class="h-9 px-4 rounded-xl bg-[#003d58] hover:bg-[#004f72] text-white font-bold transition">📋 Copy Message &amp; Link</button>
+                        <button type="button" onclick="window.erpSendCuWhatsApp()" class="h-9 px-4 rounded-xl bg-[#25D366] hover:bg-[#1ebe5d] text-white font-bold transition">Send via WhatsApp</button>
+                    </div>
+                `;
+            } catch (e) {
+                body.innerHTML = '<div class="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 font-bold">Network error generating link.</div>';
+            }
+        };
     })();
 </script>

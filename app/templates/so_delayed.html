@@ -384,6 +384,13 @@
                         <span x-text="(activeRow?.donor_delayed_so_count || 1) + ' Delayed SO(s)'"></span>
                         <span class="font-mono" x-text="'· ' + Number(activeRow?.donor_delayed_monthly || activeRow?.monthly_pay || 0).toFixed(3) + ' BD/mo'"></span>
                     </span>
+                    <template x-if="activeRow && (activeRow.donor_inactive_so_count || 0) > 0">
+                        <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-slate-200/20 border border-slate-300/40 text-[11px] font-bold text-slate-100">
+                            <span>⏸️</span>
+                            <span x-text="activeRow.donor_inactive_so_count + ' Inactive SO(s)'"></span>
+                            <span class="font-mono" x-text="'· ' + Number(activeRow.donor_inactive_monthly || 0).toFixed(3) + ' BD/mo'"></span>
+                        </span>
+                    </template>
                 </div>
             </div>
             <button type="button" @click="modalOpen = false" class="p-1 rounded-lg hover:bg-white/15 shrink-0">✕</button>

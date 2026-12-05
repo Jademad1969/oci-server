@@ -8710,7 +8710,9 @@ async def _query_so_delayed_rows(
             SELECT donor_no,
                    COUNT(*) FILTER (WHERE status_no = 1 AND delay_months <= :grace) AS donor_healthy_so_count,
                    COALESCE(SUM(monthly_pay) FILTER (WHERE status_no = 1 AND delay_months <= :grace), 0) AS healthy_active_monthly,
-                   COALESCE(SUM(monthly_pay) FILTER (WHERE status_no = 1), 0) AS total_active_monthly
+                   COALESCE(SUM(monthly_pay) FILTER (WHERE status_no = 1), 0) AS total_active_monthly,
+                   COUNT(*) FILTER (WHERE status_no = 2) AS donor_inactive_so_count,
+                   COALESCE(SUM(monthly_pay) FILTER (WHERE status_no = 2), 0) AS donor_inactive_monthly
             FROM so_all_base
             GROUP BY donor_no
         ),
@@ -8772,6 +8774,8 @@ async def _query_so_delayed_rows(
                    COALESCE(SUM(s.so_risk_score), 0) AS donor_raw_risk_pts,
                    COALESCE(dh.donor_healthy_so_count, 0) AS donor_healthy_so_count,
                    COALESCE(dh.healthy_active_monthly, 0) AS donor_healthy_monthly,
+                   COALESCE(dh.donor_inactive_so_count, 0) AS donor_inactive_so_count,
+                   COALESCE(dh.donor_inactive_monthly, 0) AS donor_inactive_monthly,
                    ROUND(
                        CASE WHEN COALESCE(dh.total_active_monthly, 0) > 0
                             THEN :hd_pct * (dh.healthy_active_monthly / dh.total_active_monthly)
@@ -8781,7 +8785,7 @@ async def _query_so_delayed_rows(
                    COALESCE(SUM(s.so_risk_score), 0)::int AS donor_total_risk_pts
             FROM so_delayed_scored s
             LEFT JOIN donor_healthy dh ON dh.donor_no = s.donor_no
-            GROUP BY s.donor_no, dh.donor_healthy_so_count, dh.healthy_active_monthly, dh.total_active_monthly
+            GROUP BY s.donor_no, dh.donor_healthy_so_count, dh.healthy_active_monthly, dh.total_active_monthly, dh.donor_inactive_so_count, dh.donor_inactive_monthly
         ),
         final_rows AS (
             SELECT s.*,
@@ -8790,6 +8794,8 @@ async def _query_so_delayed_rows(
                    dt.donor_raw_risk_pts,
                    dt.donor_healthy_so_count,
                    dt.donor_healthy_monthly,
+                   dt.donor_inactive_so_count,
+                   dt.donor_inactive_monthly,
                    dt.donor_healthy_discount_pct,
                    dt.donor_total_risk_pts,
                    CASE
@@ -8891,6 +8897,7 @@ async def _query_so_delayed_rows(
         d["total_delayed_bhd"] = round(d["monthly_pay"] * int(d.get("delay_months") or 0), 3)
         d["donor_healthy_monthly"] = round(float(d.get("donor_healthy_monthly") or 0), 3)
         d["donor_delayed_monthly"] = round(float(d.get("donor_delayed_monthly") or 0), 3)
+        d["donor_inactive_monthly"] = round(float(d.get("donor_inactive_monthly") or 0), 3)
         d["eff_mult"] = round(float(d.get("eff_mult") or 1.0), 2)
         d["donor_healthy_discount_pct"] = round(float(d.get("donor_healthy_discount_pct") or 0.0), 1)
         d["donation_start_date"] = d["donation_start_date"].isoformat() if d["donation_start_date"] else ""

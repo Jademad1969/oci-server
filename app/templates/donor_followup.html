@@ -130,7 +130,7 @@
                 {% endif %}
             </div>
             <div class="flex flex-wrap items-center gap-2.5">
-                <!-- Radio Button: Active Only vs Include Inactive -->
+                <!-- Radio Button: Active Only vs Inactive Only vs All -->
                 <div class="inline-flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1 font-bold text-slate-700">
                     <span class="text-slate-500">SO Scope:</span>
                     <label class="inline-flex items-center gap-1 cursor-pointer">
@@ -138,8 +138,12 @@
                         <span :class="soScope === 'active' ? 'text-[#003d58]' : 'text-slate-500'">Active Only</span>
                     </label>
                     <label class="inline-flex items-center gap-1 cursor-pointer">
+                        <input type="radio" name="fu_so_scope" value="inactive" x-model="soScope" @change="reloadWithFilters()" class="accent-[#003d58]">
+                        <span :class="soScope === 'inactive' ? 'text-rose-700' : 'text-slate-500'">Inactive Only</span>
+                    </label>
+                    <label class="inline-flex items-center gap-1 cursor-pointer">
                         <input type="radio" name="fu_so_scope" value="all" x-model="soScope" @change="reloadWithFilters()" class="accent-[#003d58]">
-                        <span :class="soScope === 'all' ? 'text-[#003d58]' : 'text-slate-500'">Include Inactive</span>
+                        <span :class="soScope === 'all' ? 'text-[#003d58]' : 'text-slate-500'">All</span>
                     </label>
                 </div>
 

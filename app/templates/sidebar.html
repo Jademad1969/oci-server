@@ -4,6 +4,30 @@
 {% set perms = request.state.user.page_permissions if (request.state.user and request.state.user.page_permissions) else {} %}
 {% set cur_page = request.state.current_page_key if request.state.current_page_key else 'about' %}
 {% set cur_level = perms.get(cur_page, 'view' if cur_page == 'about' else 'none') %}
+{% set user_ui_density = (request.state.user.ui_density if (request.state.user and request.state.user.ui_density) else '') %}
+{% set user_ui_theme = (request.state.user.ui_theme if (request.state.user and request.state.user.ui_theme) else '') %}
+<script>
+    (function applyEarlyDisplayPrefs() {
+        var uname = {{ (request.state.user.username if request.state.user else '') | tojson }};
+        var srvDensity = {{ user_ui_density | tojson }};
+        var srvTheme = {{ user_ui_theme | tojson }};
+        var cached = {};
+        try {
+            if (uname) {
+                cached = JSON.parse(localStorage.getItem('dic_ui_prefs_' + uname) || '{}') || {};
+            }
+        } catch (e) {}
+        var density = ['comfortable', 'normal', 'compact'].indexOf(srvDensity) !== -1
+            ? srvDensity
+            : (['comfortable', 'normal', 'compact'].indexOf(cached.ui_density) !== -1 ? cached.ui_density : 'normal');
+        var theme = ['light', 'dark'].indexOf(srvTheme) !== -1
+            ? srvTheme
+            : (['light', 'dark'].indexOf(cached.ui_theme) !== -1 ? cached.ui_theme : 'light');
+        document.documentElement.setAttribute('data-ui-density', density);
+        document.documentElement.setAttribute('data-ui-theme', theme);
+        window.__ERP_INITIAL_DISPLAY_PREFS = { ui_density: density, ui_theme: theme };
+    })();
+</script>
 
 <div id="erp-mobile-backdrop" class="erp-mobile-backdrop" onclick="closeErpMobileSidebar()"></div>
 <div id="erp-global-sidebar" class="erp-sidebar">
@@ -18,18 +42,24 @@
                 <div class="brand-logo-mini w-9 h-9 rounded-xl items-center justify-center font-extrabold text-xs shadow ring-1 ring-[#d29535] shrink-0" style="background-color: #ffffff; color: #003d58;">
                     DIS
                 </div>
-                <button id="erp-desktop-collapse-btn" type="button" onclick="toggleErpSidebarCollapse()" title="Toggle Sidebar" aria-label="Toggle Sidebar"
-                        class="p-1.5 rounded-lg bg-white/8 hover:bg-white/15 text-slate-200 hover:text-white transition shrink-0">
-                    <svg id="sidebar-collapse-icon" class="w-4 h-4 transition-transform duration-200" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 19l-7-7 7-7m8 14l-7-7 7-7"/>
-                    </svg>
-                </button>
-                <button id="erp-mobile-close-btn" type="button" onclick="closeErpMobileSidebar()" title="Close Menu" aria-label="Close Menu"
-                        class="hidden p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white transition shrink-0">
-                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
-                    </svg>
-                </button>
+                <div class="brand-top-actions flex items-center gap-1.5 shrink-0">
+                    <button id="erp-display-prefs-btn" type="button" onclick="toggleErpDisplayPopover(this)" title="خيارات العرض · Display Options" aria-label="خيارات العرض" aria-expanded="false" aria-controls="erp-display-popover"
+                            class="erp-display-trigger inline-flex items-center justify-center w-8 h-8 rounded-lg bg-white/10 hover:bg-[#d29535]/90 text-base leading-none transition ring-1 ring-white/15 shrink-0">
+                        <span aria-hidden="true">🎨</span>
+                    </button>
+                    <button id="erp-desktop-collapse-btn" type="button" onclick="toggleErpSidebarCollapse()" title="Toggle Sidebar" aria-label="Toggle Sidebar"
+                            class="p-1.5 rounded-lg bg-white/8 hover:bg-white/15 text-slate-200 hover:text-white transition shrink-0">
+                        <svg id="sidebar-collapse-icon" class="w-4 h-4 transition-transform duration-200" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 19l-7-7 7-7m8 14l-7-7 7-7"/>
+                        </svg>
+                    </button>
+                    <button id="erp-mobile-close-btn" type="button" onclick="closeErpMobileSidebar()" title="Close Menu" aria-label="Close Menu"
+                            class="hidden p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white transition shrink-0">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+                        </svg>
+                    </button>
+                </div>
             </div>
             <div class="sidebar-text flex items-center justify-between gap-2">
                 <span class="text-[10px] font-bold tracking-[0.14em] uppercase text-[#e3b058] whitespace-nowrap">ERP Platform</span>
@@ -518,6 +548,10 @@
                     <span class="text-xs font-bold tracking-tight text-white truncate">Discover Islam ERP</span>
                 </div>
                 <div class="flex items-center gap-2 shrink-0">
+                    <button type="button" onclick="toggleErpDisplayPopover(this)" title="خيارات العرض · Display Options" aria-label="خيارات العرض"
+                            class="erp-display-trigger inline-flex items-center justify-center w-8 h-8 rounded-lg bg-white/10 hover:bg-[#d29535] text-base leading-none transition">
+                        <span aria-hidden="true">🎨</span>
+                    </button>
                     <button type="button" onclick="toggleErpNotifDrawer()" aria-label="Notifications"
                             class="relative inline-flex items-center justify-center w-8 h-8 rounded-lg bg-white/10 hover:bg-[#d29535] text-white hover:text-[#002333] transition">
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -947,6 +981,293 @@
             setInterval(window.refreshErpNotifications, 60000);
         })();
     });
+</script>
+
+<!-- Global Display Preferences Popover (Spacing / Density & Dark Mode) -->
+<div id="erp-display-popover" class="erp-display-popover hidden no-print" dir="rtl" role="dialog" aria-label="خيارات العرض">
+    <div class="erp-dp-header">
+        <div class="flex items-center gap-2">
+            <span class="text-base leading-none" aria-hidden="true">🎨</span>
+            <div>
+                <div class="erp-dp-title">خيارات العرض</div>
+                <div class="erp-dp-sub">مرتبطة بحسابك الشخصي</div>
+            </div>
+        </div>
+        <div class="flex items-center gap-1.5">
+            <span id="erp-dp-saved-badge" class="erp-dp-saved-badge hidden">تم الحفظ ✓</span>
+            <button type="button" onclick="closeErpDisplayPopover()" aria-label="إغلاق" class="erp-dp-close">✕</button>
+        </div>
+    </div>
+
+    <div class="erp-dp-body">
+        <!-- 1. التباعد (Spacing / Density) -->
+        <div class="erp-dp-section">
+            <div class="erp-dp-label-row">
+                <span class="erp-dp-label">التباعد</span>
+                <span class="erp-dp-hint">حجم الخطوط والفراغات في كل الشاشات</span>
+            </div>
+            <div class="erp-dp-segmented" role="radiogroup" aria-label="التباعد">
+                <button type="button" class="erp-dp-seg-btn" data-density="comfortable" onclick="setErpDisplayDensity('comfortable')" role="radio" aria-checked="false">
+                    <span class="erp-dp-seg-title">واسع</span>
+                </button>
+                <button type="button" class="erp-dp-seg-btn" data-density="normal" onclick="setErpDisplayDensity('normal')" role="radio" aria-checked="true">
+                    <span class="erp-dp-seg-title">معتدل</span>
+                </button>
+                <button type="button" class="erp-dp-seg-btn" data-density="compact" onclick="setErpDisplayDensity('compact')" role="radio" aria-checked="false">
+                    <span class="erp-dp-seg-title">ضيق</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- 2. الوضع الليلي (Dark Mode) -->
+        <div class="erp-dp-section erp-dp-divider">
+            <button type="button" id="erp-dark-mode-toggle" class="erp-dp-theme-btn" onclick="toggleErpDarkMode()" role="switch" aria-checked="false">
+                <span class="flex items-center gap-2.5 min-w-0">
+                    <span id="erp-dp-theme-icon" class="erp-dp-theme-icon" aria-hidden="true">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"/>
+                        </svg>
+                    </span>
+                    <span class="text-right min-w-0">
+                        <span class="block erp-dp-label leading-tight">الوضع الليلي</span>
+                        <span id="erp-dp-theme-state" class="block erp-dp-hint mt-0.5">متوقف — الوضع النهاري</span>
+                    </span>
+                </span>
+                <span class="erp-dp-switch" aria-hidden="true">
+                    <span class="erp-dp-switch-thumb"></span>
+                </span>
+            </button>
+        </div>
+    </div>
+</div>
+
+<script>
+    (function initErpDisplayPreferences() {
+        const VALID_DENSITIES = ['comfortable', 'normal', 'compact'];
+        const VALID_THEMES = ['light', 'dark'];
+        const MOON_SVG = '<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"/></svg>';
+        const SUN_SVG = '<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"/></svg>';
+
+        let currentPrefs = {
+            ui_density: (window.__ERP_INITIAL_DISPLAY_PREFS && window.__ERP_INITIAL_DISPLAY_PREFS.ui_density) || 'normal',
+            ui_theme: (window.__ERP_INITIAL_DISPLAY_PREFS && window.__ERP_INITIAL_DISPLAY_PREFS.ui_theme) || 'light'
+        };
+        let savedBadgeTimer = null;
+
+        function getStorageKey() {
+            const uname = (window.ERP_USER && window.ERP_USER.username) ? window.ERP_USER.username : '';
+            return uname ? ('dic_ui_prefs_' + uname) : null;
+        }
+
+        function cachePrefsLocally(prefs) {
+            try {
+                const key = getStorageKey();
+                if (key) localStorage.setItem(key, JSON.stringify(prefs));
+            } catch (e) {}
+        }
+
+        function syncChartsTheme(isDark) {
+            if (!window.Chart) return;
+            try {
+                const tickColor = isDark ? '#9db7c7' : '#475569';
+                const gridColor = isDark ? 'rgba(148, 184, 204, 0.14)' : 'rgba(148, 163, 184, 0.22)';
+                const legendColor = isDark ? '#dbe7ee' : '#334155';
+                if (window.Chart.defaults) {
+                    window.Chart.defaults.color = tickColor;
+                    window.Chart.defaults.borderColor = gridColor;
+                }
+                const instances = window.Chart.instances ? Object.values(window.Chart.instances) : [];
+                instances.forEach(chart => {
+                    if (!chart || !chart.options) return;
+                    if (chart.options.plugins && chart.options.plugins.legend && chart.options.plugins.legend.labels) {
+                        chart.options.plugins.legend.labels.color = legendColor;
+                    }
+                    if (chart.options.scales) {
+                        Object.values(chart.options.scales).forEach(scale => {
+                            if (!scale) return;
+                            if (scale.ticks) scale.ticks.color = tickColor;
+                            if (scale.grid) scale.grid.color = gridColor;
+                        });
+                    }
+                    chart.update('none');
+                });
+            } catch (e) {}
+        }
+
+        function updatePopoverUI() {
+            document.querySelectorAll('#erp-display-popover .erp-dp-seg-btn').forEach(btn => {
+                const isActive = btn.dataset.density === currentPrefs.ui_density;
+                btn.classList.toggle('is-active', isActive);
+                btn.setAttribute('aria-checked', isActive ? 'true' : 'false');
+            });
+
+            const darkBtn = document.getElementById('erp-dark-mode-toggle');
+            const themeIcon = document.getElementById('erp-dp-theme-icon');
+            const themeState = document.getElementById('erp-dp-theme-state');
+            const isDark = currentPrefs.ui_theme === 'dark';
+            if (darkBtn) {
+                darkBtn.classList.toggle('is-dark-on', isDark);
+                darkBtn.setAttribute('aria-checked', isDark ? 'true' : 'false');
+            }
+            if (themeIcon) themeIcon.innerHTML = isDark ? SUN_SVG : MOON_SVG;
+            if (themeState) themeState.textContent = isDark ? 'مفعّل — مريح للعين' : 'متوقف — الوضع النهاري';
+        }
+
+        function applyDisplayPrefs(prefs, opts = {}) {
+            const density = VALID_DENSITIES.includes(prefs.ui_density) ? prefs.ui_density : 'normal';
+            const theme = VALID_THEMES.includes(prefs.ui_theme) ? prefs.ui_theme : 'light';
+            currentPrefs = { ui_density: density, ui_theme: theme };
+
+            document.documentElement.setAttribute('data-ui-density', density);
+            document.documentElement.setAttribute('data-ui-theme', theme);
+            cachePrefsLocally(currentPrefs);
+            updatePopoverUI();
+            syncChartsTheme(theme === 'dark');
+
+            if (!opts.silentEvent) {
+                window.dispatchEvent(new CustomEvent('erp:display-prefs-changed', { detail: { ...currentPrefs } }));
+            }
+        }
+
+        function flashSavedBadge() {
+            const badge = document.getElementById('erp-dp-saved-badge');
+            if (!badge) return;
+            badge.classList.remove('hidden');
+            clearTimeout(savedBadgeTimer);
+            savedBadgeTimer = setTimeout(() => badge.classList.add('hidden'), 1800);
+        }
+
+        async function persistDisplayPrefs(prefs) {
+            if (!window.ERP_USER || !window.ERP_USER.username) return;
+            try {
+                const res = await fetch('/api/user/display-preferences', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(prefs)
+                });
+                if (res.ok) {
+                    const data = await res.json();
+                    if (data.ui_density && data.ui_theme) {
+                        cachePrefsLocally({ ui_density: data.ui_density, ui_theme: data.ui_theme });
+                    }
+                    flashSavedBadge();
+                }
+            } catch (e) {
+                console.error('Failed to save display preferences:', e);
+            }
+        }
+
+        window.setErpDisplayDensity = function(density) {
+            if (!VALID_DENSITIES.includes(density)) return;
+            applyDisplayPrefs({ ui_density: density, ui_theme: currentPrefs.ui_theme });
+            persistDisplayPrefs(currentPrefs);
+        };
+
+        window.toggleErpDarkMode = function() {
+            const nextTheme = currentPrefs.ui_theme === 'dark' ? 'light' : 'dark';
+            applyDisplayPrefs({ ui_density: currentPrefs.ui_density, ui_theme: nextTheme });
+            persistDisplayPrefs(currentPrefs);
+        };
+
+        function positionPopover(triggerEl) {
+            const pop = document.getElementById('erp-display-popover');
+            if (!pop) return;
+            const popW = Math.min(286, window.innerWidth - 20);
+            pop.style.width = popW + 'px';
+
+            if (!triggerEl) {
+                pop.style.top = '64px';
+                pop.style.left = '12px';
+                return;
+            }
+            const rect = triggerEl.getBoundingClientRect();
+            const isMobile = window.innerWidth < 1024;
+            let top = rect.bottom + 8;
+            let left = rect.left;
+
+            if (!isMobile && rect.right + 12 + popW <= window.innerWidth - 10) {
+                // Open cleanly to the right of the sidebar top header on desktop
+                top = Math.max(12, rect.top);
+                left = rect.right + 12;
+            } else {
+                left = Math.min(Math.max(10, rect.right - popW), window.innerWidth - popW - 10);
+            }
+
+            if (top + 240 > window.innerHeight) {
+                top = Math.max(10, window.innerHeight - 250);
+            }
+            pop.style.top = Math.round(top) + 'px';
+            pop.style.left = Math.round(left) + 'px';
+        }
+
+        window.closeErpDisplayPopover = function() {
+            const pop = document.getElementById('erp-display-popover');
+            if (pop) pop.classList.add('hidden');
+            document.querySelectorAll('.erp-display-trigger').forEach(btn => {
+                btn.classList.remove('is-open');
+                btn.setAttribute('aria-expanded', 'false');
+            });
+        };
+
+        window.toggleErpDisplayPopover = function(triggerEl) {
+            const pop = document.getElementById('erp-display-popover');
+            if (!pop) return;
+            const willOpen = pop.classList.contains('hidden');
+            if (!willOpen) {
+                window.closeErpDisplayPopover();
+                return;
+            }
+            updatePopoverUI();
+            pop.classList.remove('hidden');
+            positionPopover(triggerEl || document.getElementById('erp-display-prefs-btn'));
+            document.querySelectorAll('.erp-display-trigger').forEach(btn => {
+                const isThis = triggerEl ? btn === triggerEl : btn.id === 'erp-display-prefs-btn';
+                btn.classList.toggle('is-open', isThis);
+                btn.setAttribute('aria-expanded', isThis ? 'true' : 'false');
+            });
+        };
+
+        document.addEventListener('click', (e) => {
+            const pop = document.getElementById('erp-display-popover');
+            if (!pop || pop.classList.contains('hidden')) return;
+            if (pop.contains(e.target) || e.target.closest('.erp-display-trigger')) return;
+            window.closeErpDisplayPopover();
+        });
+
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') window.closeErpDisplayPopover();
+        });
+
+        window.addEventListener('resize', () => {
+            const pop = document.getElementById('erp-display-popover');
+            if (pop && !pop.classList.contains('hidden')) {
+                window.closeErpDisplayPopover();
+            }
+        });
+
+        document.addEventListener('DOMContentLoaded', async () => {
+            applyDisplayPrefs(currentPrefs, { silentEvent: true });
+            // Sync latest saved preferences from user's account in DB
+            if (window.ERP_USER && window.ERP_USER.username) {
+                try {
+                    const res = await fetch('/api/user/display-preferences');
+                    if (res.ok) {
+                        const data = await res.json();
+                        if (data.ui_density !== currentPrefs.ui_density || data.ui_theme !== currentPrefs.ui_theme) {
+                            applyDisplayPrefs(data);
+                        } else {
+                            cachePrefsLocally(currentPrefs);
+                        }
+                    }
+                } catch (e) {}
+            }
+            // Re-sync Chart.js colors shortly after page charts finish initializing
+            if (currentPrefs.ui_theme === 'dark') {
+                setTimeout(() => syncChartsTheme(true), 600);
+                setTimeout(() => syncChartsTheme(true), 1600);
+            }
+        });
+    })();
 </script>
 
 <!-- Global Slide-Over Notification Center Drawer -->

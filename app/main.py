@@ -202,6 +202,10 @@ async def auth_and_rbac_middleware(request: Request, call_next):
             return JSONResponse(status_code=401, content={"detail": "Authentication required. Please sign in."})
         return RedirectResponse(url="/login", status_code=302)
 
+    if path == "/api/user/display-preferences":
+        request.state.current_page_access = "edit"
+        return await call_next(request)
+
     page_perms = user.get("page_permissions") or normalize_page_permissions(user.get("role_code"), None)
     access_level = page_perms.get(page_key, "none")
     if path.startswith("/api/reports/meta") and access_level == "none":
@@ -3175,16 +3179,104 @@ async def load_page_hierarchy_from_db(db: AsyncSession) -> list:
 
     return [build_module_node(m) for m in by_parent.get(None, []) if m["node_type"] == "module"]
 
+VALID_UI_DENSITIES = ("comfortable", "normal", "compact")
+VALID_UI_THEMES = ("light", "dark")
+_UI_PREF_COLS_ENSURED = False
+
+def normalize_ui_density(val: Optional[str]) -> str:
+    v = (val or "").strip().lower()
+    return v if v in VALID_UI_DENSITIES else "normal"
+
+def normalize_ui_theme(val: Optional[str]) -> str:
+    v = (val or "").strip().lower()
+    return v if v in VALID_UI_THEMES else "light"
+
+async def ensure_user_ui_pref_columns(db: AsyncSession):
+    global _UI_PREF_COLS_ENSURED
+    if _UI_PREF_COLS_ENSURED:
+        return
+    try:
+        await db.execute(text("""
+            ALTER TABLE sys_users
+                ADD COLUMN IF NOT EXISTS ui_density VARCHAR(16) NOT NULL DEFAULT 'normal',
+                ADD COLUMN IF NOT EXISTS ui_theme   VARCHAR(16) NOT NULL DEFAULT 'light'
+        """))
+        await db.commit()
+        _UI_PREF_COLS_ENSURED = True
+    except Exception:
+        await db.rollback()
+
+class DisplayPreferencesSchema(BaseModel):
+    ui_density: Optional[str] = None
+    ui_theme: Optional[str] = None
+
+@app.get("/api/user/display-preferences")
+async def get_user_display_preferences(request: Request, db: AsyncSession = Depends(get_db)):
+    user = request.state.user
+    if not user or not user.get("user_id"):
+        raise HTTPException(status_code=401, detail="Authentication required.")
+    await ensure_user_ui_pref_columns(db)
+    res = await db.execute(text("""
+        SELECT COALESCE(ui_density, 'normal') AS ui_density,
+               COALESCE(ui_theme, 'light')    AS ui_theme
+        FROM sys_users
+        WHERE user_id = :uid
+    """), {"uid": user["user_id"]})
+    row = res.first()
+    density = normalize_ui_density(row.ui_density if row else user.get("ui_density"))
+    theme = normalize_ui_theme(row.ui_theme if row else user.get("ui_theme"))
+    resp = JSONResponse(content={"ui_density": density, "ui_theme": theme})
+    if user.get("ui_density") != density or user.get("ui_theme") != theme:
+        updated_user = dict(user)
+        updated_user["ui_density"] = density
+        updated_user["ui_theme"] = theme
+        resp.set_cookie(key="dic_session", value=create_session_token(updated_user), httponly=True, max_age=86400 * 7)
+    return resp
+
+@app.post("/api/user/display-preferences")
+async def save_user_display_preferences(payload: DisplayPreferencesSchema, request: Request, db: AsyncSession = Depends(get_db)):
+    user = request.state.user
+    if not user or not user.get("user_id"):
+        raise HTTPException(status_code=401, detail="Authentication required.")
+    await ensure_user_ui_pref_columns(db)
+    cur_res = await db.execute(text("""
+        SELECT COALESCE(ui_density, 'normal') AS ui_density,
+               COALESCE(ui_theme, 'light')    AS ui_theme
+        FROM sys_users
+        WHERE user_id = :uid
+    """), {"uid": user["user_id"]})
+    cur_row = cur_res.first()
+    density = normalize_ui_density(payload.ui_density if payload.ui_density is not None else (cur_row.ui_density if cur_row else user.get("ui_density")))
+    theme = normalize_ui_theme(payload.ui_theme if payload.ui_theme is not None else (cur_row.ui_theme if cur_row else user.get("ui_theme")))
+
+    await db.execute(text("""
+        UPDATE sys_users
+        SET ui_density = :d, ui_theme = :t
+        WHERE user_id = :uid
+    """), {"d": density, "t": theme, "uid": user["user_id"]})
+    await db.commit()
+
+    updated_user = dict(user)
+    updated_user["ui_density"] = density
+    updated_user["ui_theme"] = theme
+    resp = JSONResponse(content={"status": "saved", "ui_density": density, "ui_theme": theme})
+    resp.set_cookie(key="dic_session", value=create_session_token(updated_user), httponly=True, max_age=86400 * 7)
+    return resp
+
 @app.get("/login", response_class=HTMLResponse)
 async def login_page(request: Request):
     return templates.TemplateResponse("login.html", {"request": request, "error": None})
 
 @app.post("/login", response_class=HTMLResponse)
 async def login_submit(request: Request, username: str = Form(...), password: str = Form(...), db: AsyncSession = Depends(get_db)):
+    await ensure_user_ui_pref_columns(db)
     uname = username.strip().upper()
     pwd_hash = hash_password(password.strip())
     sql = text("""
-        SELECT u.user_id, u.username, u.full_name_en, u.full_name_ar, u.is_active, r.role_id, r.role_code, r.role_name_en, r.permissions
+        SELECT u.user_id, u.username, u.full_name_en, u.full_name_ar, u.is_active,
+               COALESCE(u.ui_density, 'normal') AS ui_density,
+               COALESCE(u.ui_theme, 'light') AS ui_theme,
+               r.role_id, r.role_code, r.role_name_en, r.permissions
         FROM sys_users u
         JOIN sys_roles r ON u.role_id = r.role_id
         WHERE UPPER(u.username) = :u AND u.password_hash = :p
@@ -3209,7 +3301,9 @@ async def login_submit(request: Request, username: str = Form(...), password: st
         "role_id": user_data["role_id"],
         "role_code": user_data["role_code"],
         "role_name": user_data["role_name_en"],
-        "page_permissions": page_perms
+        "page_permissions": page_perms,
+        "ui_density": normalize_ui_density(user_data.get("ui_density")),
+        "ui_theme": normalize_ui_theme(user_data.get("ui_theme")),
     })
     response = RedirectResponse(url="/about", status_code=302)
     response.set_cookie(key="dic_session", value=token, httponly=True, max_age=86400 * 7)
@@ -3289,7 +3383,9 @@ async def update_user_page_permissions_api(user_id: int, payload: UserPagePermis
             "role_id": u_row.role_id,
             "role_code": u_row.role_code,
             "role_name": u_row.role_name_en,
-            "page_permissions": cleaned
+            "page_permissions": cleaned,
+            "ui_density": normalize_ui_density(request.state.user.get("ui_density")),
+            "ui_theme": normalize_ui_theme(request.state.user.get("ui_theme")),
         })
         resp.set_cookie(key="dic_session", value=new_token, httponly=True, max_age=86400 * 7)
     return resp

@@ -3191,6 +3191,14 @@ def normalize_ui_theme(val: Optional[str]) -> str:
     v = (val or "").strip().lower()
     return v if v in VALID_UI_THEMES else "light"
 
+def normalize_ui_sound(val: Any) -> bool:
+    if isinstance(val, bool):
+        return val
+    if val is None:
+        return True
+    s = str(val).strip().lower()
+    return s not in ("0", "false", "off", "no")
+
 async def ensure_user_ui_pref_columns(db: AsyncSession):
     global _UI_PREF_COLS_ENSURED
     if _UI_PREF_COLS_ENSURED:
@@ -3199,7 +3207,8 @@ async def ensure_user_ui_pref_columns(db: AsyncSession):
         await db.execute(text("""
             ALTER TABLE sys_users
                 ADD COLUMN IF NOT EXISTS ui_density VARCHAR(16) NOT NULL DEFAULT 'normal',
-                ADD COLUMN IF NOT EXISTS ui_theme   VARCHAR(16) NOT NULL DEFAULT 'light'
+                ADD COLUMN IF NOT EXISTS ui_theme   VARCHAR(16) NOT NULL DEFAULT 'light',
+                ADD COLUMN IF NOT EXISTS ui_sound   BOOLEAN     NOT NULL DEFAULT true
         """))
         await db.commit()
         _UI_PREF_COLS_ENSURED = True
@@ -3209,6 +3218,7 @@ async def ensure_user_ui_pref_columns(db: AsyncSession):
 class DisplayPreferencesSchema(BaseModel):
     ui_density: Optional[str] = None
     ui_theme: Optional[str] = None
+    ui_sound: Optional[bool] = None
 
 @app.get("/api/user/display-preferences")
 async def get_user_display_preferences(request: Request, db: AsyncSession = Depends(get_db)):
@@ -3218,18 +3228,21 @@ async def get_user_display_preferences(request: Request, db: AsyncSession = Depe
     await ensure_user_ui_pref_columns(db)
     res = await db.execute(text("""
         SELECT COALESCE(ui_density, 'normal') AS ui_density,
-               COALESCE(ui_theme, 'light')    AS ui_theme
+               COALESCE(ui_theme, 'light')    AS ui_theme,
+               COALESCE(ui_sound, true)       AS ui_sound
         FROM sys_users
         WHERE user_id = :uid
     """), {"uid": user["user_id"]})
     row = res.first()
     density = normalize_ui_density(row.ui_density if row else user.get("ui_density"))
     theme = normalize_ui_theme(row.ui_theme if row else user.get("ui_theme"))
-    resp = JSONResponse(content={"ui_density": density, "ui_theme": theme})
-    if user.get("ui_density") != density or user.get("ui_theme") != theme:
+    sound = normalize_ui_sound(row.ui_sound if row else user.get("ui_sound"))
+    resp = JSONResponse(content={"ui_density": density, "ui_theme": theme, "ui_sound": sound})
+    if user.get("ui_density") != density or user.get("ui_theme") != theme or user.get("ui_sound") != sound:
         updated_user = dict(user)
         updated_user["ui_density"] = density
         updated_user["ui_theme"] = theme
+        updated_user["ui_sound"] = sound
         resp.set_cookie(key="dic_session", value=create_session_token(updated_user), httponly=True, max_age=86400 * 7)
     return resp
 
@@ -3241,25 +3254,28 @@ async def save_user_display_preferences(payload: DisplayPreferencesSchema, reque
     await ensure_user_ui_pref_columns(db)
     cur_res = await db.execute(text("""
         SELECT COALESCE(ui_density, 'normal') AS ui_density,
-               COALESCE(ui_theme, 'light')    AS ui_theme
+               COALESCE(ui_theme, 'light')    AS ui_theme,
+               COALESCE(ui_sound, true)       AS ui_sound
         FROM sys_users
         WHERE user_id = :uid
     """), {"uid": user["user_id"]})
     cur_row = cur_res.first()
     density = normalize_ui_density(payload.ui_density if payload.ui_density is not None else (cur_row.ui_density if cur_row else user.get("ui_density")))
     theme = normalize_ui_theme(payload.ui_theme if payload.ui_theme is not None else (cur_row.ui_theme if cur_row else user.get("ui_theme")))
+    sound = normalize_ui_sound(payload.ui_sound if payload.ui_sound is not None else (cur_row.ui_sound if cur_row else user.get("ui_sound")))
 
     await db.execute(text("""
         UPDATE sys_users
-        SET ui_density = :d, ui_theme = :t
+        SET ui_density = :d, ui_theme = :t, ui_sound = :s
         WHERE user_id = :uid
-    """), {"d": density, "t": theme, "uid": user["user_id"]})
+    """), {"d": density, "t": theme, "s": sound, "uid": user["user_id"]})
     await db.commit()
 
     updated_user = dict(user)
     updated_user["ui_density"] = density
     updated_user["ui_theme"] = theme
-    resp = JSONResponse(content={"status": "saved", "ui_density": density, "ui_theme": theme})
+    updated_user["ui_sound"] = sound
+    resp = JSONResponse(content={"status": "saved", "ui_density": density, "ui_theme": theme, "ui_sound": sound})
     resp.set_cookie(key="dic_session", value=create_session_token(updated_user), httponly=True, max_age=86400 * 7)
     return resp
 
@@ -3276,6 +3292,7 @@ async def login_submit(request: Request, username: str = Form(...), password: st
         SELECT u.user_id, u.username, u.full_name_en, u.full_name_ar, u.is_active,
                COALESCE(u.ui_density, 'normal') AS ui_density,
                COALESCE(u.ui_theme, 'light') AS ui_theme,
+               COALESCE(u.ui_sound, true) AS ui_sound,
                r.role_id, r.role_code, r.role_name_en, r.permissions
         FROM sys_users u
         JOIN sys_roles r ON u.role_id = r.role_id
@@ -3304,6 +3321,7 @@ async def login_submit(request: Request, username: str = Form(...), password: st
         "page_permissions": page_perms,
         "ui_density": normalize_ui_density(user_data.get("ui_density")),
         "ui_theme": normalize_ui_theme(user_data.get("ui_theme")),
+        "ui_sound": normalize_ui_sound(user_data.get("ui_sound")),
     })
     response = RedirectResponse(url="/about", status_code=302)
     response.set_cookie(key="dic_session", value=token, httponly=True, max_age=86400 * 7)
@@ -3386,6 +3404,7 @@ async def update_user_page_permissions_api(user_id: int, payload: UserPagePermis
             "page_permissions": cleaned,
             "ui_density": normalize_ui_density(request.state.user.get("ui_density")),
             "ui_theme": normalize_ui_theme(request.state.user.get("ui_theme")),
+            "ui_sound": normalize_ui_sound(request.state.user.get("ui_sound")),
         })
         resp.set_cookie(key="dic_session", value=new_token, httponly=True, max_age=86400 * 7)
     return resp

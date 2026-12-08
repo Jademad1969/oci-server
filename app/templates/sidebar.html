@@ -1,16 +1,18 @@
 <!-- Unified Collapsible Global English Sidebar (LTR) - Discover Islam Society Brand Identity -->
-<link rel="stylesheet" href="/static/erp-theme.css?v=20261208-2">
+<link rel="stylesheet" href="/static/erp-theme.css?v=20261208-3">
 
 {% set perms = request.state.user.page_permissions if (request.state.user and request.state.user.page_permissions) else {} %}
 {% set cur_page = request.state.current_page_key if request.state.current_page_key else 'about' %}
 {% set cur_level = perms.get(cur_page, 'view' if cur_page == 'about' else 'none') %}
 {% set user_ui_density = (request.state.user.ui_density if (request.state.user and request.state.user.ui_density) else '') %}
 {% set user_ui_theme = (request.state.user.ui_theme if (request.state.user and request.state.user.ui_theme) else '') %}
+{% set user_ui_sound = (request.state.user.ui_sound if (request.state.user and 'ui_sound' in request.state.user) else None) %}
 <script>
     (function applyEarlyDisplayPrefs() {
         var uname = {{ (request.state.user.username if request.state.user else '') | tojson }};
         var srvDensity = {{ user_ui_density | tojson }};
         var srvTheme = {{ user_ui_theme | tojson }};
+        var srvSound = {{ user_ui_sound | tojson }};
         var cached = {};
         try {
             if (uname) {
@@ -23,9 +25,13 @@
         var theme = ['light', 'dark'].indexOf(srvTheme) !== -1
             ? srvTheme
             : (['light', 'dark'].indexOf(cached.ui_theme) !== -1 ? cached.ui_theme : 'light');
+        var sound = (typeof srvSound === 'boolean')
+            ? srvSound
+            : (typeof cached.ui_sound === 'boolean' ? cached.ui_sound : true);
         document.documentElement.setAttribute('data-ui-density', density);
         document.documentElement.setAttribute('data-ui-theme', theme);
-        window.__ERP_INITIAL_DISPLAY_PREFS = { ui_density: density, ui_theme: theme };
+        document.documentElement.setAttribute('data-ui-sound', sound ? 'on' : 'off');
+        window.__ERP_INITIAL_DISPLAY_PREFS = { ui_density: density, ui_theme: theme, ui_sound: sound };
     })();
 </script>
 
@@ -93,7 +99,7 @@
                         class="relative inline-flex items-center justify-center w-8 h-8 rounded-lg bg-white/8 hover:bg-[#d29535] text-slate-200 hover:text-[#002333] transition ring-1 ring-white/10 font-extrabold text-xs">
                     ?
                 </button>
-                <button type="button" onclick="toggleErpNotifDrawer()" title="Notifications &amp; Follow-up Alerts" aria-label="Notifications"
+                <button id="erp-notif-bell-btn" type="button" onclick="toggleErpNotifDrawer()" title="Notifications &amp; Follow-up Alerts" aria-label="Notifications"
                         class="relative inline-flex items-center justify-center w-8 h-8 rounded-lg bg-white/8 hover:bg-[#d29535] text-slate-200 hover:text-[#002333] transition ring-1 ring-white/10">
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"/>
@@ -867,11 +873,36 @@
                 if (willOpen) window.refreshErpNotifications();
             };
 
+            let _prevUnreadCount = null;
             window.refreshErpNotifications = async function() {
                 try {
                     const res = await fetch('/api/notifications/summary');
                     if (!res.ok) return;
                     const data = await res.json();
+
+                    const curUnread = Number(data.unread_count || 0);
+                    if (_prevUnreadCount !== null && curUnread > _prevUnreadCount) {
+                        const bellBtn = document.getElementById('erp-notif-bell-btn');
+                        if (bellBtn) {
+                            bellBtn.classList.remove('erp-bell-pulse');
+                            void bellBtn.offsetWidth;
+                            bellBtn.classList.add('erp-bell-pulse');
+                            setTimeout(() => bellBtn.classList.remove('erp-bell-pulse'), 4000);
+                        }
+                        const newest = (data.unread_items && data.unread_items[0]) || null;
+                        if (window.erpNotify) {
+                            window.erpNotify({
+                                kind: newest && newest.priority === 'urgent' ? 'warning' : 'info',
+                                title: newest && newest.msg_type === 'directive' ? 'New Directive Received' : 'New Internal Message',
+                                detail: newest ? `${newest.subject} — from ${newest.sender_username}` : `${curUnread} unread notification(s)`,
+                                badge: newest && newest.priority === 'urgent' ? 'URGENT' : 'INBOX',
+                                sound: 'ping',
+                                link: newest ? `/messages?id=${newest.message_id}` : '/messages',
+                                duration: 6000
+                            });
+                        }
+                    }
+                    _prevUnreadCount = curUnread;
 
                     const badge = document.getElementById('erp-notif-badge');
                     if (badge) {
@@ -1030,8 +1061,27 @@
                 </button>
             </div>
         </div>
+
+        <!-- 3. Sound Alerts (OFF / ON) -->
+        <div class="erp-dp-section erp-dp-divider">
+            <div class="erp-dp-label-row">
+                <span class="erp-dp-label">Sound Alerts</span>
+                <span class="erp-dp-hint">Subtle audio cue on saves &amp; approvals</span>
+            </div>
+            <div class="erp-dp-segmented erp-dp-seg-2" role="radiogroup" aria-label="Sound Alerts">
+                <button type="button" class="erp-dp-seg-btn" data-sound="off" onclick="setErpDisplaySound(false)" role="radio" aria-checked="false">
+                    OFF
+                </button>
+                <button type="button" class="erp-dp-seg-btn" data-sound="on" onclick="setErpDisplaySound(true)" role="radio" aria-checked="true">
+                    ON
+                </button>
+            </div>
+        </div>
     </div>
 </div>
+
+<!-- Global Visual Feedback Toast & Milestone Stack -->
+<div id="erp-toast-stack" class="erp-toast-stack no-print" dir="ltr" aria-live="polite" aria-atomic="false"></div>
 
 <script>
     (function initErpDisplayPreferences() {
@@ -1040,7 +1090,8 @@
 
         let currentPrefs = {
             ui_density: (window.__ERP_INITIAL_DISPLAY_PREFS && window.__ERP_INITIAL_DISPLAY_PREFS.ui_density) || 'normal',
-            ui_theme: (window.__ERP_INITIAL_DISPLAY_PREFS && window.__ERP_INITIAL_DISPLAY_PREFS.ui_theme) || 'light'
+            ui_theme: (window.__ERP_INITIAL_DISPLAY_PREFS && window.__ERP_INITIAL_DISPLAY_PREFS.ui_theme) || 'light',
+            ui_sound: (window.__ERP_INITIAL_DISPLAY_PREFS && typeof window.__ERP_INITIAL_DISPLAY_PREFS.ui_sound === 'boolean') ? window.__ERP_INITIAL_DISPLAY_PREFS.ui_sound : true
         };
         let savedBadgeTimer = null;
 
@@ -1096,15 +1147,24 @@
                 btn.classList.toggle('is-active', isActive);
                 btn.setAttribute('aria-checked', isActive ? 'true' : 'false');
             });
+
+            document.querySelectorAll('#erp-display-popover .erp-dp-seg-btn[data-sound]').forEach(btn => {
+                const want = currentPrefs.ui_sound ? 'on' : 'off';
+                const isActive = btn.dataset.sound === want;
+                btn.classList.toggle('is-active', isActive);
+                btn.setAttribute('aria-checked', isActive ? 'true' : 'false');
+            });
         }
 
         function applyDisplayPrefs(prefs, opts = {}) {
             const density = VALID_DENSITIES.includes(prefs.ui_density) ? prefs.ui_density : 'normal';
             const theme = VALID_THEMES.includes(prefs.ui_theme) ? prefs.ui_theme : 'light';
-            currentPrefs = { ui_density: density, ui_theme: theme };
+            const sound = (typeof prefs.ui_sound === 'boolean') ? prefs.ui_sound : currentPrefs.ui_sound;
+            currentPrefs = { ui_density: density, ui_theme: theme, ui_sound: sound };
 
             document.documentElement.setAttribute('data-ui-density', density);
             document.documentElement.setAttribute('data-ui-theme', theme);
+            document.documentElement.setAttribute('data-ui-sound', sound ? 'on' : 'off');
             cachePrefsLocally(currentPrefs);
             updatePopoverUI();
             syncChartsTheme(theme === 'dark');
@@ -1133,7 +1193,11 @@
                 if (res.ok) {
                     const data = await res.json();
                     if (data.ui_density && data.ui_theme) {
-                        cachePrefsLocally({ ui_density: data.ui_density, ui_theme: data.ui_theme });
+                        cachePrefsLocally({
+                            ui_density: data.ui_density,
+                            ui_theme: data.ui_theme,
+                            ui_sound: typeof data.ui_sound === 'boolean' ? data.ui_sound : currentPrefs.ui_sound
+                        });
                     }
                     flashSavedBadge();
                 }
@@ -1144,19 +1208,32 @@
 
         window.setErpDisplayDensity = function(density) {
             if (!VALID_DENSITIES.includes(density)) return;
-            applyDisplayPrefs({ ui_density: density, ui_theme: currentPrefs.ui_theme });
+            applyDisplayPrefs({ ...currentPrefs, ui_density: density });
             persistDisplayPrefs(currentPrefs);
         };
 
         window.setErpDisplayTheme = function(theme) {
             if (!VALID_THEMES.includes(theme)) return;
-            applyDisplayPrefs({ ui_density: currentPrefs.ui_density, ui_theme: theme });
+            applyDisplayPrefs({ ...currentPrefs, ui_theme: theme });
             persistDisplayPrefs(currentPrefs);
+        };
+
+        window.setErpDisplaySound = function(enabled) {
+            const nextSound = !!enabled;
+            applyDisplayPrefs({ ...currentPrefs, ui_sound: nextSound });
+            persistDisplayPrefs(currentPrefs);
+            if (nextSound && window.erpPlaySound) {
+                window.erpPlaySound('chime');
+            }
         };
 
         window.toggleErpDarkMode = function() {
             const nextTheme = currentPrefs.ui_theme === 'dark' ? 'light' : 'dark';
             window.setErpDisplayTheme(nextTheme);
+        };
+
+        window.isErpSoundEnabled = function() {
+            return !!currentPrefs.ui_sound;
         };
 
         function positionPopover(triggerEl) {
@@ -1243,7 +1320,7 @@
                     const res = await fetch('/api/user/display-preferences');
                     if (res.ok) {
                         const data = await res.json();
-                        if (data.ui_density !== currentPrefs.ui_density || data.ui_theme !== currentPrefs.ui_theme) {
+                        if (data.ui_density !== currentPrefs.ui_density || data.ui_theme !== currentPrefs.ui_theme || (typeof data.ui_sound === 'boolean' && data.ui_sound !== currentPrefs.ui_sound)) {
                             applyDisplayPrefs(data);
                         } else {
                             cachePrefsLocally(currentPrefs);
@@ -1257,6 +1334,308 @@
                 setTimeout(() => syncChartsTheme(true), 1600);
             }
         });
+    })();
+
+    // === Global Visual & Audio Feedback Engine (Toasts, Milestone Banners, Row Flash & Web Audio Synth) ===
+    (function initErpFeedbackEngine() {
+        let _audioCtx = null;
+
+        function getAudioCtx() {
+            if (_audioCtx) return _audioCtx;
+            const Ctx = window.AudioContext || window.webkitAudioContext;
+            if (!Ctx) return null;
+            _audioCtx = new Ctx();
+            return _audioCtx;
+        }
+
+        function playToneSequence(notes) {
+            try {
+                if (window.isErpSoundEnabled && !window.isErpSoundEnabled()) return;
+                const ctx = getAudioCtx();
+                if (!ctx) return;
+                if (ctx.state === 'suspended') ctx.resume();
+                const now = ctx.currentTime;
+                notes.forEach(n => {
+                    const osc = ctx.createOscillator();
+                    const gain = ctx.createGain();
+                    osc.type = n.type || 'sine';
+                    osc.frequency.setValueAtTime(n.freq, now + n.start);
+                    const peak = n.vol || 0.08;
+                    gain.gain.setValueAtTime(0.0001, now + n.start);
+                    gain.gain.exponentialRampToValueAtTime(peak, now + n.start + 0.015);
+                    gain.gain.exponentialRampToValueAtTime(0.0001, now + n.start + n.dur);
+                    osc.connect(gain);
+                    gain.connect(ctx.destination);
+                    osc.start(now + n.start);
+                    osc.stop(now + n.start + n.dur + 0.02);
+                });
+            } catch (e) { /* audio blocked or unavailable */ }
+        }
+
+        window.erpPlaySound = function(kind = 'chime') {
+            const PATTERNS = {
+                // Soft ascending two-note chime for record/row save
+                chime: [
+                    { freq: 587.33, start: 0.00, dur: 0.14, vol: 0.07, type: 'sine' },
+                    { freq: 880.00, start: 0.09, dur: 0.22, vol: 0.08, type: 'sine' }
+                ],
+                // Warm celebratory chord for major approvals & batch operations
+                approval: [
+                    { freq: 523.25, start: 0.00, dur: 0.16, vol: 0.07, type: 'triangle' },
+                    { freq: 659.25, start: 0.09, dur: 0.18, vol: 0.075, type: 'triangle' },
+                    { freq: 783.99, start: 0.18, dur: 0.28, vol: 0.085, type: 'sine' }
+                ],
+                // Gentle muted descending cue for cancel / delete / deactivate
+                warning: [
+                    { freq: 440.00, start: 0.00, dur: 0.16, vol: 0.07, type: 'triangle' },
+                    { freq: 329.63, start: 0.13, dur: 0.24, vol: 0.065, type: 'triangle' }
+                ],
+                // Crisp subtle bell ping for incoming directives / notifications
+                ping: [
+                    { freq: 1046.50, start: 0.00, dur: 0.26, vol: 0.065, type: 'sine' },
+                    { freq: 1318.51, start: 0.11, dur: 0.24, vol: 0.055, type: 'sine' }
+                ]
+            };
+            playToneSequence(PATTERNS[kind] || PATTERNS.chime);
+        };
+
+        function escTxt(s) {
+            return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+        }
+
+        const ICONS = {
+            success: '<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4" d="M5 13l4 4L19 7"/></svg>',
+            approval: '<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/></svg>',
+            warning: '<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>',
+            info: '<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"/></svg>'
+        };
+
+        window.erpNotify = function(opts = {}) {
+            const stack = document.getElementById('erp-toast-stack');
+            if (!stack) return;
+            const kind = opts.kind || 'success';
+            const duration = Number(opts.duration || (opts.milestone ? 6200 : 4200));
+            const toast = document.createElement(opts.link ? 'a' : 'div');
+            if (opts.link) toast.href = opts.link;
+            toast.className = `erp-toast erp-toast-${kind}${opts.milestone ? ' erp-toast-milestone' : ''}`;
+            toast.innerHTML = `
+                <div class="erp-toast-icon">${ICONS[kind] || ICONS.success}</div>
+                <div class="erp-toast-content">
+                    <div class="erp-toast-head">
+                        <span class="erp-toast-title">${escTxt(opts.title || 'Action Completed')}</span>
+                        ${opts.badge ? `<span class="erp-toast-badge">${escTxt(opts.badge)}</span>` : ''}
+                    </div>
+                    ${opts.detail ? `<div class="erp-toast-detail">${escTxt(opts.detail)}</div>` : ''}
+                </div>
+                <button type="button" class="erp-toast-close" aria-label="Dismiss">✕</button>
+                <span class="erp-toast-bar" style="animation-duration:${duration}ms"></span>
+            `;
+
+            const dismiss = () => {
+                if (toast.dataset.closing) return;
+                toast.dataset.closing = '1';
+                toast.classList.add('is-leaving');
+                setTimeout(() => toast.remove(), 220);
+            };
+
+            const closeBtn = toast.querySelector('.erp-toast-close');
+            if (closeBtn) {
+                closeBtn.addEventListener('click', (e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    dismiss();
+                });
+            }
+
+            // Keep stack tidy (max 4 visible)
+            while (stack.children.length >= 4) {
+                stack.firstElementChild.remove();
+            }
+            stack.appendChild(toast);
+
+            if (opts.sound) {
+                window.erpPlaySound(opts.sound);
+            }
+
+            setTimeout(dismiss, duration);
+        };
+
+        window.erpFlashTableRow = function(matchText) {
+            setTimeout(() => {
+                try {
+                    const rows = document.querySelectorAll('.erp-main-content tbody tr');
+                    let target = null;
+                    if (matchText) {
+                        const needle = String(matchText);
+                        for (const r of rows) {
+                            if (r.textContent && r.textContent.includes(needle)) {
+                                target = r;
+                                break;
+                            }
+                        }
+                    }
+                    if (!target && rows.length) target = rows[0];
+                    if (target) {
+                        target.classList.remove('erp-row-flash');
+                        void target.offsetWidth;
+                        target.classList.add('erp-row-flash');
+                        setTimeout(() => target.classList.remove('erp-row-flash'), 2200);
+                    }
+                } catch (e) {}
+            }, 350);
+        };
+
+        // Automatic API Event Trigger Registry (covers all major writes & approvals across all screens)
+        const API_EVENT_RULES = [
+            // 1. Record & Row Entry
+            { method: 'POST', re: /^\/api\/donors\/save$/, build: (d) => ({
+                kind: 'success', sound: 'chime', badge: d.donor_no ? `#${d.donor_no}` : 'SAVED',
+                title: d.is_new ? 'New Donor Registered' : 'Donor Profile Saved',
+                detail: d.donor_name || d.donor_ename || (d.donor_no ? `Donor #${d.donor_no} saved successfully` : 'Changes saved to database')
+            })},
+            { method: 'POST', re: /^\/api\/standing-orders\/add$/, build: (d) => ({
+                kind: 'success', sound: 'chime', badge: d.so_id ? `SO #${d.so_id}` : 'NEW ROW',
+                title: 'Standing Order Row Recorded',
+                detail: d.so_id ? `Standing Order #${d.so_id} added successfully` : 'New standing order recorded',
+                flashRow: d.so_id || ''
+            })},
+            { method: 'POST', re: /^\/api\/standing-orders\/(\d+)\/toggle$/, build: (d, m) => ({
+                kind: 'warning', sound: 'warning', badge: `SO #${m[1]}`,
+                title: 'Standing Order Status Updated',
+                detail: d.message || `Status toggled for Standing Order #${m[1]}`,
+                flashRow: m[1]
+            })},
+            { method: 'POST', re: /^\/api\/cash-donors\/save$/, build: (d) => ({
+                kind: 'success', sound: 'chime', badge: d.donor_no ? `#${d.donor_no}` : 'SAVED',
+                title: 'Cash Donor Saved',
+                detail: d.donor_name || (d.donor_no ? `Cash Donor #${d.donor_no} saved` : 'Cash donor record updated')
+            })},
+            { method: 'POST', re: /^\/api\/voucher-receipts\/save$/, build: (d) => ({
+                kind: 'success', sound: 'chime', badge: d.receipt_no ? `RV #${d.receipt_no}` : 'RECEIPT',
+                title: 'Receipt Voucher Recorded',
+                detail: d.receipt_no ? `Voucher #${d.receipt_no} saved to ledger` : 'Receipt voucher recorded successfully',
+                flashRow: d.receipt_no || ''
+            })},
+            { method: 'POST', re: /^\/api\/(followup\/add|followup\/item\/add|so-delayed\/log-followup|cash-followup\/add)$/, build: (d) => ({
+                kind: 'success', sound: 'chime', badge: 'LOGGED',
+                title: 'Follow-up Logged',
+                detail: d.message || 'Donor follow-up entry saved successfully'
+            })},
+            { method: 'POST', re: /^\/api\/bank-codes-audit\/update-codes$/, build: (d) => ({
+                kind: 'success', sound: 'chime', badge: 'AUDIT',
+                title: 'Bank SO Codes Updated',
+                detail: d.message || 'SO code audit changes saved'
+            })},
+
+            // 2. Major Approvals & Batch Operations (Milestone Banners + Approval Chord)
+            { method: 'POST', re: /^\/api\/bank-reconcile\/(approve-load|confirm-update)$/, build: (d) => ({
+                kind: 'approval', sound: 'approval', milestone: true, badge: 'APPROVED',
+                title: 'Bank Reconciliation Approved',
+                detail: d.message || (d.updated_count != null ? `${d.updated_count} standing order transaction(s) reconciled` : 'Bank statement reconciliation committed')
+            })},
+            { method: 'POST', re: /^\/api\/money-trans\/generate-monthly$/, build: (d) => ({
+                kind: 'approval', sound: 'approval', milestone: true, badge: 'GENERATED',
+                title: 'Monthly Standing Orders Generated',
+                detail: d.message || (d.inserted_count != null ? `${d.inserted_count} monthly records generated` : 'Monthly billing batch generated')
+            })},
+            { method: 'POST', re: /^\/api\/settings\/contact-updates\/(\d+)\/approve$/, build: (d, m) => ({
+                kind: 'approval', sound: 'approval', milestone: true, badge: `REQ #${m[1]}`,
+                title: 'Contact Update Approved',
+                detail: d.message || `Donor master updated from request #${m[1]}`
+            })},
+            { method: 'POST', re: /^\/api\/settings\/contact-updates\/(\d+)\/reject$/, build: (d, m) => ({
+                kind: 'warning', sound: 'warning', badge: `REQ #${m[1]}`,
+                title: 'Contact Update Rejected',
+                detail: d.message || `Request #${m[1]} marked as rejected`
+            })},
+            { method: 'POST', re: /^\/api\/settings\/(so-deactivation\/execute|so-status-audit\/reactivate-donors|so-status-audit\/deactivate-donors)$/, build: (d) => ({
+                kind: 'approval', sound: 'approval', milestone: true, badge: 'BATCH DONE',
+                title: 'Bulk Status Action Executed',
+                detail: d.message || (d.affected != null ? `${d.affected} record(s) updated` : 'Bulk operation completed')
+            })},
+
+            // 3. Destructive / High-Risk & Administrative Actions
+            { method: 'POST', re: /^\/api\/voucher-control\/(cancel|modify)$/, build: (d, m) => ({
+                kind: 'warning', sound: 'warning', milestone: true, badge: m[1].toUpperCase(),
+                title: m[1] === 'cancel' ? 'Receipt Voucher Cancelled' : 'Receipt Voucher Modified',
+                detail: d.message || 'Voucher control action recorded'
+            })},
+            { method: 'DELETE', re: /^\/api\/(donors|standing-orders)\/(\d+)$/, build: (d, m) => ({
+                kind: 'warning', sound: 'warning', badge: 'DELETED',
+                title: m[1] === 'donors' ? `Donor #${m[2]} Deleted` : `Standing Order #${m[2]} Deleted`,
+                detail: d.message || 'Record removed from system'
+            })},
+            { method: 'POST', re: /^\/api\/bank-reconcile\/delete-statement$/, build: (d) => ({
+                kind: 'warning', sound: 'warning', badge: 'DELETED',
+                title: 'Bank Statement Deleted',
+                detail: d.message || 'Statement batch removed'
+            })},
+            { method: 'POST', re: /^\/api\/bank-reconcile\/toggle-lock$/, build: (d) => ({
+                kind: 'approval', sound: 'approval', badge: d.is_locked ? 'LOCKED' : 'UNLOCKED',
+                title: d.is_locked ? 'Bank Statement Locked' : 'Bank Statement Unlocked',
+                detail: d.message || 'Statement lock state updated'
+            })},
+            { method: 'POST', re: /^\/api\/users\/(\d+)\/page-permissions$/, build: () => ({
+                kind: 'approval', sound: 'approval', badge: 'RBAC',
+                title: 'User Permissions Approved',
+                detail: 'Module & page access matrix saved'
+            })},
+            { method: 'POST', re: /^\/api\/users\/create$/, build: (d) => ({
+                kind: 'approval', sound: 'approval', badge: 'NEW USER',
+                title: 'New User Account Created',
+                detail: d.username ? `Account ${d.username} is now active` : 'User account created'
+            })},
+            { method: 'POST', re: /^\/api\/messages\/send$/, build: () => ({
+                kind: 'success', sound: 'chime', badge: 'SENT',
+                title: 'Message / Directive Sent',
+                detail: 'Delivered to recipient inbox'
+            })},
+            { method: 'POST', re: /^\/api\/settings\/(risk-config|so-risk-config|so-setup)$/, build: () => ({
+                kind: 'approval', sound: 'approval', badge: 'CONFIG',
+                title: 'System Configuration Saved',
+                detail: 'Updated parameters are now active'
+            })},
+            { method: 'POST', re: /^\/api\/lookups\/[^/]+\/(save|delete)$/, build: (d, m) => ({
+                kind: m[1] === 'delete' ? 'warning' : 'success',
+                sound: m[1] === 'delete' ? 'warning' : 'chime',
+                badge: 'LOOKUP',
+                title: m[1] === 'delete' ? 'Lookup Entry Deleted' : 'Lookup Entry Saved',
+                detail: d.message || 'Reference table updated'
+            })}
+        ];
+
+        const _origFetch = window.fetch.bind(window);
+        window.fetch = async function(input, init) {
+            const response = await _origFetch(input, init);
+            try {
+                const method = String((init && init.method) || (input && input.method) || 'GET').toUpperCase();
+                if (response && response.ok && (method === 'POST' || method === 'DELETE' || method === 'PUT')) {
+                    const rawUrl = typeof input === 'string' ? input : (input && input.url) || '';
+                    const pathname = new URL(rawUrl, window.location.origin).pathname;
+                    for (const rule of API_EVENT_RULES) {
+                        if (rule.method !== method) continue;
+                        const match = pathname.match(rule.re);
+                        if (!match) continue;
+                        let payload = {};
+                        try {
+                            const ct = response.headers.get('content-type') || '';
+                            if (ct.includes('application/json')) {
+                                payload = await response.clone().json();
+                            }
+                        } catch (e) {}
+                        const evt = rule.build(payload || {}, match);
+                        if (evt) {
+                            window.erpNotify(evt);
+                            if (evt.flashRow !== undefined) {
+                                window.erpFlashTableRow(evt.flashRow);
+                            }
+                        }
+                        break;
+                    }
+                }
+            } catch (e) { /* never interfere with app fetch */ }
+            return response;
+        };
     })();
 </script>
 

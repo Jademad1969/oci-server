@@ -720,16 +720,16 @@ tbody tr:hover .erp-sticky-col-right {
 .erp-display-popover {
     position: fixed;
     z-index: 95;
-    width: 286px;
+    width: 280px;
     background: #ffffff;
     color: #102633;
     border: 1px solid var(--dis-border);
-    border-radius: 15px;
+    border-radius: 14px;
     box-shadow: var(--dis-shadow-lg);
     overflow: hidden;
-    font-family: 'Cairo', 'Inter', system-ui, sans-serif;
+    font-family: 'Inter', system-ui, -apple-system, sans-serif;
     font-size: 13px;
-    animation: erpPopoverIn 150ms var(--dis-ease);
+    animation: erpPopoverIn 140ms var(--dis-ease);
 }
 
 @keyframes erpPopoverIn {
@@ -750,14 +750,8 @@ tbody tr:hover .erp-sticky-col-right {
 
 .erp-dp-title {
     font-size: 13.5px;
-    font-weight: 800;
+    font-weight: 700;
     line-height: 1.25;
-}
-
-.erp-dp-sub {
-    font-size: 11px;
-    color: #c6dce8;
-    line-height: 1.3;
 }
 
 .erp-dp-saved-badge {
@@ -816,8 +810,8 @@ tbody tr:hover .erp-sticky-col-right {
 }
 
 .erp-dp-label {
-    font-size: 13px;
-    font-weight: 800;
+    font-size: 12.5px;
+    font-weight: 700;
     color: var(--dis-ink);
 }
 
@@ -829,125 +823,67 @@ tbody tr:hover .erp-sticky-col-right {
 
 .erp-dp-segmented {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 6px;
     padding: 4px;
-    border-radius: 11px;
+    border-radius: 10px;
     background: var(--dis-surface-muted);
     border: 1px solid var(--dis-border-subtle);
 }
 
+.erp-dp-seg-3 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.erp-dp-seg-2 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
 .erp-dp-seg-btn {
-    padding: 8px 6px;
-    border-radius: 8px;
-    font-size: 12.5px;
+    padding: 7px 8px;
+    border-radius: 7px;
+    font-size: 12px;
     font-weight: 700;
     color: var(--dis-ink-muted);
-    background: transparent;
-    border: 1px solid transparent;
+    background: #ffffff;
+    border: 1px solid var(--dis-border-subtle);
     cursor: pointer;
     text-align: center;
-    transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease, box-shadow 150ms ease;
+    transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease, box-shadow 120ms ease;
 }
 
 .erp-dp-seg-btn:hover {
     color: var(--dis-primary);
-    background: rgba(255, 255, 255, 0.7);
+    border-color: var(--dis-primary);
+    background: #f8fafc;
 }
 
 .erp-dp-seg-btn.is-active {
     background: var(--dis-primary);
     color: #ffffff;
-    border-color: rgba(210, 149, 53, 0.55);
+    border-color: rgba(210, 149, 53, 0.7);
     box-shadow: 0 2px 6px rgba(0, 43, 62, 0.22);
 }
 
-.erp-dp-theme-btn {
-    width: 100%;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    padding: 10px 12px;
-    border-radius: 11px;
-    background: var(--dis-surface-muted);
-    border: 1px solid var(--dis-border-subtle);
-    cursor: pointer;
-    transition: background-color 150ms ease, border-color 150ms ease;
-}
-
-.erp-dp-theme-btn:hover {
-    border-color: var(--dis-gold);
-}
-
-.erp-dp-theme-icon {
-    width: 32px;
-    height: 32px;
-    border-radius: 9px;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    background: rgba(0, 61, 88, 0.1);
-    color: var(--dis-primary);
-    flex-shrink: 0;
-}
-
-.erp-dp-theme-btn.is-dark-on .erp-dp-theme-icon {
-    background: rgba(227, 176, 88, 0.18);
-    color: #e3b058;
-}
-
-.erp-dp-switch {
-    width: 42px;
-    height: 24px;
-    border-radius: 9999px;
-    background: #cbd5e1;
-    padding: 3px;
-    display: inline-flex;
-    align-items: center;
-    flex-shrink: 0;
-    transition: background-color 180ms var(--dis-ease);
-    direction: ltr;
-}
-
-.erp-dp-switch-thumb {
-    width: 18px;
-    height: 18px;
-    border-radius: 9999px;
-    background: #ffffff;
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
-    transform: translateX(0);
-    transition: transform 180ms var(--dis-ease);
-}
-
-.erp-dp-theme-btn.is-dark-on .erp-dp-switch {
-    background: var(--dis-gold);
-}
-
-.erp-dp-theme-btn.is-dark-on .erp-dp-switch-thumb {
-    transform: translateX(18px);
-}
-
 /* ==========================================================================
-   Global Spacing & Font Density Modes (واسع / معتدل / ضيق)
+   Global Spacing & Font Density Modes (Wide / Normal / Compact)
    Scales all rem-based Tailwind typography & spacing + targeted ERP controls
    ========================================================================== */
 html[data-ui-density="normal"] {
     font-size: 16px;
 }
 
-/* واسع — Comfortable / Spacious */
+/* Wide — Comfortable / Spacious */
 html[data-ui-density="comfortable"] {
-    font-size: 17.5px;
+    font-size: 18px;
 }
 
 html[data-ui-density="comfortable"] .erp-sidebar:not(.collapsed) {
-    width: 278px;
+    width: 280px;
 }
 
 html[data-ui-density="comfortable"] .erp-sidebar .erp-nav-link {
-    padding-top: 0.56rem;
-    padding-bottom: 0.56rem;
+    padding-top: 0.6rem;
+    padding-bottom: 0.6rem;
 }
 
 html[data-ui-density="comfortable"] .erp-main-content input[type="text"],
@@ -960,32 +896,32 @@ html[data-ui-density="comfortable"] .erp-main-content input[type="password"],
 html[data-ui-density="comfortable"] .erp-main-content input[type="search"],
 html[data-ui-density="comfortable"] .erp-main-content select,
 html[data-ui-density="comfortable"] .dis-smart-trigger {
-    min-height: 41px;
+    min-height: 42px;
 }
 
 html[data-ui-density="comfortable"] .erp-main-content select,
 html[data-ui-density="comfortable"] .dis-smart-trigger {
-    height: 41px;
+    height: 42px;
 }
 
 html[data-ui-density="comfortable"] .erp-main-content table th,
 html[data-ui-density="comfortable"] .erp-main-content table td {
-    padding-top: 0.62rem;
-    padding-bottom: 0.62rem;
+    padding-top: 0.65rem;
+    padding-bottom: 0.65rem;
 }
 
-/* ضيق — Compact / High-Density */
+/* Compact — High-Density */
 html[data-ui-density="compact"] {
-    font-size: 14px;
+    font-size: 13.5px;
 }
 
 html[data-ui-density="compact"] .erp-sidebar:not(.collapsed) {
-    width: 242px;
+    width: 238px;
 }
 
 html[data-ui-density="compact"] .erp-sidebar .erp-nav-link {
-    padding-top: 0.36rem;
-    padding-bottom: 0.36rem;
+    padding-top: 0.34rem;
+    padding-bottom: 0.34rem;
 }
 
 html[data-ui-density="compact"] .erp-main-content input[type="text"],
@@ -998,18 +934,18 @@ html[data-ui-density="compact"] .erp-main-content input[type="password"],
 html[data-ui-density="compact"] .erp-main-content input[type="search"],
 html[data-ui-density="compact"] .erp-main-content select,
 html[data-ui-density="compact"] .dis-smart-trigger {
-    min-height: 31px;
+    min-height: 30px;
 }
 
 html[data-ui-density="compact"] .erp-main-content select,
 html[data-ui-density="compact"] .dis-smart-trigger {
-    height: 31px;
+    height: 30px;
 }
 
 html[data-ui-density="compact"] .erp-main-content table th,
 html[data-ui-density="compact"] .erp-main-content table td {
-    padding-top: 0.28rem;
-    padding-bottom: 0.28rem;
+    padding-top: 0.25rem;
+    padding-bottom: 0.25rem;
 }
 
 /* ==========================================================================
@@ -1094,8 +1030,15 @@ html[data-ui-theme="dark"] .erp-dp-header {
     background: linear-gradient(135deg, #061722 0%, #0a2a3c 100%);
 }
 
+html[data-ui-theme="dark"] .erp-dp-seg-btn {
+    background: #0b1923;
+    border-color: #1f3b4d;
+    color: #b4cad8;
+}
+
 html[data-ui-theme="dark"] .erp-dp-seg-btn:hover {
-    background: rgba(255, 255, 255, 0.08);
+    background: #163042;
+    border-color: #365f7a;
     color: #ffffff;
 }
 

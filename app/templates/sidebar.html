@@ -1,5 +1,5 @@
 <!-- Unified Collapsible Global English Sidebar (LTR) - Discover Islam Society Brand Identity -->
-<link rel="stylesheet" href="/static/erp-theme.css">
+<link rel="stylesheet" href="/static/erp-theme.css?v=20261208-2">
 
 {% set perms = request.state.user.page_permissions if (request.state.user and request.state.user.page_permissions) else {} %}
 {% set cur_page = request.state.current_page_key if request.state.current_page_key else 'about' %}
@@ -43,7 +43,7 @@
                     DIS
                 </div>
                 <div class="brand-top-actions flex items-center gap-1.5 shrink-0">
-                    <button id="erp-display-prefs-btn" type="button" onclick="toggleErpDisplayPopover(this)" title="خيارات العرض · Display Options" aria-label="خيارات العرض" aria-expanded="false" aria-controls="erp-display-popover"
+                    <button id="erp-display-prefs-btn" type="button" onclick="toggleErpDisplayPopover(this)" title="Display Options" aria-label="Display Options" aria-expanded="false" aria-controls="erp-display-popover"
                             class="erp-display-trigger inline-flex items-center justify-center w-8 h-8 rounded-lg bg-white/10 hover:bg-[#d29535]/90 text-base leading-none transition ring-1 ring-white/15 shrink-0">
                         <span aria-hidden="true">🎨</span>
                     </button>
@@ -548,7 +548,7 @@
                     <span class="text-xs font-bold tracking-tight text-white truncate">Discover Islam ERP</span>
                 </div>
                 <div class="flex items-center gap-2 shrink-0">
-                    <button type="button" onclick="toggleErpDisplayPopover(this)" title="خيارات العرض · Display Options" aria-label="خيارات العرض"
+                    <button type="button" onclick="toggleErpDisplayPopover(this)" title="Display Options" aria-label="Display Options"
                             class="erp-display-trigger inline-flex items-center justify-center w-8 h-8 rounded-lg bg-white/10 hover:bg-[#d29535] text-base leading-none transition">
                         <span aria-hidden="true">🎨</span>
                     </button>
@@ -984,59 +984,51 @@
 </script>
 
 <!-- Global Display Preferences Popover (Spacing / Density & Dark Mode) -->
-<div id="erp-display-popover" class="erp-display-popover hidden no-print" dir="rtl" role="dialog" aria-label="خيارات العرض">
+<div id="erp-display-popover" class="erp-display-popover fixed z-[95] hidden no-print" dir="ltr" role="dialog" aria-label="Display Options">
     <div class="erp-dp-header">
         <div class="flex items-center gap-2">
             <span class="text-base leading-none" aria-hidden="true">🎨</span>
-            <div>
-                <div class="erp-dp-title">خيارات العرض</div>
-                <div class="erp-dp-sub">مرتبطة بحسابك الشخصي</div>
-            </div>
+            <div class="erp-dp-title">Display Options</div>
         </div>
         <div class="flex items-center gap-1.5">
-            <span id="erp-dp-saved-badge" class="erp-dp-saved-badge hidden">تم الحفظ ✓</span>
-            <button type="button" onclick="closeErpDisplayPopover()" aria-label="إغلاق" class="erp-dp-close">✕</button>
+            <span id="erp-dp-saved-badge" class="erp-dp-saved-badge hidden">Saved ✓</span>
+            <button type="button" onclick="closeErpDisplayPopover()" aria-label="Close" class="erp-dp-close">✕</button>
         </div>
     </div>
 
     <div class="erp-dp-body">
-        <!-- 1. التباعد (Spacing / Density) -->
+        <!-- 1. Spacing (Wide / Normal / Compact) -->
         <div class="erp-dp-section">
             <div class="erp-dp-label-row">
-                <span class="erp-dp-label">التباعد</span>
-                <span class="erp-dp-hint">حجم الخطوط والفراغات في كل الشاشات</span>
+                <span class="erp-dp-label">Spacing</span>
+                <span class="erp-dp-hint">Font size &amp; layout density across all screens</span>
             </div>
-            <div class="erp-dp-segmented" role="radiogroup" aria-label="التباعد">
+            <div class="erp-dp-segmented erp-dp-seg-3" role="radiogroup" aria-label="Spacing">
                 <button type="button" class="erp-dp-seg-btn" data-density="comfortable" onclick="setErpDisplayDensity('comfortable')" role="radio" aria-checked="false">
-                    <span class="erp-dp-seg-title">واسع</span>
+                    Wide
                 </button>
                 <button type="button" class="erp-dp-seg-btn" data-density="normal" onclick="setErpDisplayDensity('normal')" role="radio" aria-checked="true">
-                    <span class="erp-dp-seg-title">معتدل</span>
+                    Normal
                 </button>
                 <button type="button" class="erp-dp-seg-btn" data-density="compact" onclick="setErpDisplayDensity('compact')" role="radio" aria-checked="false">
-                    <span class="erp-dp-seg-title">ضيق</span>
+                    Compact
                 </button>
             </div>
         </div>
 
-        <!-- 2. الوضع الليلي (Dark Mode) -->
+        <!-- 2. Dark Mode (OFF / ON) -->
         <div class="erp-dp-section erp-dp-divider">
-            <button type="button" id="erp-dark-mode-toggle" class="erp-dp-theme-btn" onclick="toggleErpDarkMode()" role="switch" aria-checked="false">
-                <span class="flex items-center gap-2.5 min-w-0">
-                    <span id="erp-dp-theme-icon" class="erp-dp-theme-icon" aria-hidden="true">
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"/>
-                        </svg>
-                    </span>
-                    <span class="text-right min-w-0">
-                        <span class="block erp-dp-label leading-tight">الوضع الليلي</span>
-                        <span id="erp-dp-theme-state" class="block erp-dp-hint mt-0.5">متوقف — الوضع النهاري</span>
-                    </span>
-                </span>
-                <span class="erp-dp-switch" aria-hidden="true">
-                    <span class="erp-dp-switch-thumb"></span>
-                </span>
-            </button>
+            <div class="erp-dp-label-row">
+                <span class="erp-dp-label">Dark Mode</span>
+            </div>
+            <div class="erp-dp-segmented erp-dp-seg-2" role="radiogroup" aria-label="Dark Mode">
+                <button type="button" class="erp-dp-seg-btn" data-theme="light" onclick="setErpDisplayTheme('light')" role="radio" aria-checked="true">
+                    OFF
+                </button>
+                <button type="button" class="erp-dp-seg-btn" data-theme="dark" onclick="setErpDisplayTheme('dark')" role="radio" aria-checked="false">
+                    ON
+                </button>
+            </div>
         </div>
     </div>
 </div>
@@ -1045,8 +1037,6 @@
     (function initErpDisplayPreferences() {
         const VALID_DENSITIES = ['comfortable', 'normal', 'compact'];
         const VALID_THEMES = ['light', 'dark'];
-        const MOON_SVG = '<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"/></svg>';
-        const SUN_SVG = '<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"/></svg>';
 
         let currentPrefs = {
             ui_density: (window.__ERP_INITIAL_DISPLAY_PREFS && window.__ERP_INITIAL_DISPLAY_PREFS.ui_density) || 'normal',
@@ -1095,22 +1085,17 @@
         }
 
         function updatePopoverUI() {
-            document.querySelectorAll('#erp-display-popover .erp-dp-seg-btn').forEach(btn => {
+            document.querySelectorAll('#erp-display-popover .erp-dp-seg-btn[data-density]').forEach(btn => {
                 const isActive = btn.dataset.density === currentPrefs.ui_density;
                 btn.classList.toggle('is-active', isActive);
                 btn.setAttribute('aria-checked', isActive ? 'true' : 'false');
             });
 
-            const darkBtn = document.getElementById('erp-dark-mode-toggle');
-            const themeIcon = document.getElementById('erp-dp-theme-icon');
-            const themeState = document.getElementById('erp-dp-theme-state');
-            const isDark = currentPrefs.ui_theme === 'dark';
-            if (darkBtn) {
-                darkBtn.classList.toggle('is-dark-on', isDark);
-                darkBtn.setAttribute('aria-checked', isDark ? 'true' : 'false');
-            }
-            if (themeIcon) themeIcon.innerHTML = isDark ? SUN_SVG : MOON_SVG;
-            if (themeState) themeState.textContent = isDark ? 'مفعّل — مريح للعين' : 'متوقف — الوضع النهاري';
+            document.querySelectorAll('#erp-display-popover .erp-dp-seg-btn[data-theme]').forEach(btn => {
+                const isActive = btn.dataset.theme === currentPrefs.ui_theme;
+                btn.classList.toggle('is-active', isActive);
+                btn.setAttribute('aria-checked', isActive ? 'true' : 'false');
+            });
         }
 
         function applyDisplayPrefs(prefs, opts = {}) {
@@ -1163,10 +1148,15 @@
             persistDisplayPrefs(currentPrefs);
         };
 
+        window.setErpDisplayTheme = function(theme) {
+            if (!VALID_THEMES.includes(theme)) return;
+            applyDisplayPrefs({ ui_density: currentPrefs.ui_density, ui_theme: theme });
+            persistDisplayPrefs(currentPrefs);
+        };
+
         window.toggleErpDarkMode = function() {
             const nextTheme = currentPrefs.ui_theme === 'dark' ? 'light' : 'dark';
-            applyDisplayPrefs({ ui_density: currentPrefs.ui_density, ui_theme: nextTheme });
-            persistDisplayPrefs(currentPrefs);
+            window.setErpDisplayTheme(nextTheme);
         };
 
         function positionPopover(triggerEl) {

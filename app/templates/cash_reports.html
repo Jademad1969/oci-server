@@ -6,6 +6,7 @@
     <title>Cash Analytical Reports - Discover Islam Society</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
     <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Cairo:wght@500;600;700&display=swap" rel="stylesheet">
     <style>
@@ -47,10 +48,10 @@
                     <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-[#d29535]/20 text-[#f2c472] border border-[#d29535]/40">
                         Cash Donations Module
                     </span>
-                    <span class="text-[11px] font-mono text-slate-300">7 Analytical &amp; Audit Reports</span>
+                    <span class="text-[11px] font-mono text-slate-200">7 Analytical &amp; Audit Reports</span>
                 </div>
-                <h1 class="text-lg lg:text-xl font-extrabold tracking-tight mt-1">Cash Donations Analytical Reports Center</h1>
-                <p class="text-xs text-slate-300 mt-0.5">High-risk missed donations intelligence, receipt ledgers, cashier settlements, non-cash registers &amp; audit logs</p>
+                <h1 class="text-2xl lg:text-3xl font-extrabold tracking-tight mt-1">Cash Donations Analytical Reports Center</h1>
+                <p class="text-xs text-slate-100 mt-0.5">High-risk missed donations intelligence, receipt ledgers, cashier settlements, non-cash registers &amp; audit logs</p>
             </div>
             <div class="flex items-center gap-2">
                 <a :href="exportCsvUrl()"
@@ -254,7 +255,7 @@
 
             <!-- Live Dynamic Composite Risk Score Formula Banner (Loaded from cash_risk_config) -->
             <div x-show="filters.report_type === 'high_risk_missed'"
-                 class="px-3.5 py-2 rounded-xl bg-[#fffaea] border border-[#d29535]/40 text-[11px] text-[#003d58] flex flex-wrap items-center justify-between gap-2">
+                 class="pt-2.5 border-t border-[#d29535]/40 text-[11px] text-[#003d58] flex flex-wrap items-center justify-between gap-2">
                 <div>
                     <strong>Active Ranking Rule (0–100):</strong>
                     Monetary (<strong x-text="riskConfig().weight_monetary"></strong>) +
@@ -289,7 +290,7 @@
                  class="bg-white rounded-2xl border border-[#d7d3cb] shadow-2xs p-4 space-y-3">
             <div class="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                    <h3 class="text-sm font-extrabold text-[#003d58]">📈 Donor Donation Trend Curve (منحنى تبرعات المتبرع)</h3>
+                    <h2 class="text-sm font-extrabold text-[#003d58]">📈 Donor Donation Trend Curve (منحنى تبرعات المتبرع)</h2>
                     <p class="text-[11px] text-[#757277]">Valid cash receipts aggregated chronologically in BHD</p>
                 </div>
                 <div class="no-print inline-flex items-center bg-[#faf8f2] p-0.5 rounded-lg border border-[#d7d3cb] text-[11px] font-bold">
@@ -355,7 +356,7 @@
                     <tbody class="divide-y divide-slate-100">
                         <template x-for="(row, rIdx) in pagedRows()" :key="rIdx">
                             <tr class="hover:bg-[#fffaea]/60 transition">
-                                <td class="px-3 py-2 text-center font-mono text-slate-400" x-text="((page - 1) * pageSize) + rIdx + 1"></td>
+                                <td class="px-3 py-2 text-center font-mono text-slate-600" x-text="((page - 1) * pageSize) + rIdx + 1"></td>
                                 <template x-for="col in reportData.columns" :key="col.key">
                                     <td class="px-3 py-2"
                                         :class="(col.type === 'bhd' || col.type === 'num' || col.type === 'pct' || col.type === 'delay') ? 'text-right font-mono' : (col.type === 'mono' ? 'font-mono whitespace-nowrap' : '')">
@@ -406,6 +407,144 @@
                 </table>
             </div>
         </section>
+
+        <!-- 5. Annual Cash Donors × Months Matrix (Bottom Section) -->
+        <section id="cash-donor-monthly-matrix-section" class="bg-white rounded-2xl border border-[#d7d3cb] shadow-2xs overflow-hidden">
+            <!-- Header & Export Controls -->
+            <div class="px-4 py-3.5 bg-[#faf8f2] border-b border-[#d7d3cb] flex flex-wrap items-center justify-between gap-3">
+                <div>
+                    <div class="flex items-center gap-2">
+                        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-[#003d58]/10 text-[#003d58]">
+                            Annual Matrix
+                        </span>
+                        <h2 class="text-sm font-extrabold text-[#003d58]">
+                            Cash Donors Monthly Matrix — مصفوفة تبرعات المتبرعين الشهرية
+                        </h2>
+                    </div>
+                    <p class="text-[11px] text-[#757277] mt-0.5"
+                       x-text="matrixYear ? ('Fiscal Year ' + matrixYear + ' • ' + (matrixData.total_donors || 0) + ' Donors • ' + (matrixData.total_receipts || 0) + ' Valid Receipts • Grand Total: ' + fmtBhd(matrixData.grand_total_bhd) + ' BHD') : 'Select a fiscal year below to display donors by month'"></p>
+                </div>
+
+                <div class="no-print flex flex-wrap items-center gap-2">
+                    <a :href="matrixExportXlsxUrl()"
+                       :class="(!matrixYear || !(matrixData.rows && matrixData.rows.length)) ? 'pointer-events-none opacity-45' : ''"
+                       class="h-8 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-2xs transition inline-flex items-center gap-1.5">
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+                        <span>Export Excel (.xlsx)</span>
+                    </a>
+                    <button type="button" @click="exportMatrixPdf()"
+                            :disabled="!matrixYear || matrixLoading || matrixPdfBusy || !(matrixData.rows && matrixData.rows.length)"
+                            class="h-8 px-3 rounded-lg bg-rose-600 hover:bg-rose-700 disabled:opacity-45 text-white text-xs font-bold shadow-2xs transition inline-flex items-center gap-1.5">
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z"/></svg>
+                        <span x-text="matrixPdfBusy ? 'Generating PDF...' : 'Export PDF'"></span>
+                    </button>
+                    <button type="button" @click="printMatrix()"
+                            :disabled="!matrixYear || matrixLoading || !(matrixData.rows && matrixData.rows.length)"
+                            class="h-8 px-3 rounded-lg bg-[#d29535] hover:bg-[#c08427] disabled:opacity-45 text-[#002435] text-xs font-extrabold shadow-2xs transition inline-flex items-center gap-1.5">
+                        <span>🖨️ Print</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Year Selection Bar: Last 5 Years (Single-Select Tags) + Older Years Dropdown + Search -->
+            <div class="no-print px-4 py-3 bg-white border-b border-[#d7d3cb]/70 flex flex-wrap items-center justify-between gap-3 text-xs">
+                <div class="flex flex-wrap items-center gap-3">
+                    <!-- Last 5 Years Single-Select Tags -->
+                    <div class="flex flex-wrap items-center gap-1.5">
+                        <span class="text-[11px] font-bold text-[#003d58] mr-0.5">Last 5 Years:</span>
+                        <template x-for="yr in matrixLastFiveYears()" :key="'mtx-tag-' + yr">
+                            <button type="button" @click="selectMatrixTagYear(yr)"
+                                    :class="Number(matrixYear) === Number(yr) ? 'bg-[#003d58] text-white border-[#003d58] shadow-xs' : 'bg-white text-[#003d58] border-[#d7d3cb] hover:bg-[#fffaea]'"
+                                    class="px-3 py-1 rounded-full border font-mono text-xs font-bold transition"
+                                    x-text="yr"></button>
+                        </template>
+                    </div>
+
+                    <!-- Divider -->
+                    <div class="hidden sm:block h-5 w-px bg-[#d7d3cb]"></div>
+
+                    <!-- Older Fiscal Years Dropdown (Excluding Last 5 Years) -->
+                    <div class="flex items-center gap-2">
+                        <label for="matrix-older-year-select" class="text-[11px] font-bold text-slate-600 whitespace-nowrap">
+                            Older Years / سنوات سابقة:
+                        </label>
+                        <select id="matrix-older-year-select" x-model="matrixOlderYear" @change="selectMatrixOlderYear()"
+                                class="h-8 px-2.5 bg-white border border-[#d7d3cb] rounded-lg font-mono text-xs font-semibold text-[#003d58] min-w-[175px]">
+                            <option value="">-- Select Older Year --</option>
+                            <template x-for="yr in matrixOlderYears()" :key="'mtx-old-' + yr">
+                                <option :value="String(yr)" x-text="yr"></option>
+                            </template>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Quick Search Inside Matrix -->
+                <div class="flex items-center gap-2">
+                    <input type="text" x-model="matrixSearch" @input.debounce.300ms="loadMatrixReport()"
+                           placeholder="Filter donor name or code..."
+                           class="h-8 px-3 bg-white border border-[#d7d3cb] rounded-lg text-xs w-52">
+                    <span x-show="matrixLoading" class="text-[11px] font-mono text-[#003d58] font-bold">Loading...</span>
+                </div>
+            </div>
+
+            <!-- Matrix Table (Donors × 12 Months) -->
+            <div class="print-table-wrap overflow-x-auto max-h-[65vh]">
+                <table class="w-full text-[11px] text-left border-collapse">
+                    <thead class="sticky top-0 z-20 text-white" style="background-color: #003d58;">
+                        <tr>
+                            <th class="px-2.5 py-2.5 text-center w-10">#</th>
+                            <th class="px-3 py-2.5 min-w-[220px] sticky left-0 z-30" style="background-color: #003d58;">Donor / المتبرع</th>
+                            <template x-for="m in matrixMonths" :key="m.key">
+                                <th class="px-2 py-2.5 text-right font-mono whitespace-nowrap" x-text="m.label"></th>
+                            </template>
+                            <th class="px-3 py-2.5 text-right font-mono whitespace-nowrap bg-[#002b3e]">Total (BHD)</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100">
+                        <template x-for="(r, idx) in (matrixData.rows || [])" :key="'mtx-row-' + r.donor_cd">
+                            <tr class="hover:bg-[#fffaea]/70 transition">
+                                <td class="px-2.5 py-2 text-center font-mono text-slate-600" x-text="idx + 1"></td>
+                                <td class="px-3 py-2 sticky left-0 bg-white border-r border-slate-100">
+                                    <div class="flex items-center gap-1.5">
+                                        <span class="font-mono text-[10px] font-bold text-[#003d58]" x-text="'#' + r.donor_cd"></span>
+                                        <span class="font-bold text-slate-900 truncate max-w-[220px]" x-text="r.display_name"></span>
+                                    </div>
+                                    <div class="text-[10px] text-slate-500 truncate max-w-[240px]" style="font-family: 'Cairo', sans-serif;"
+                                         x-show="r.donor_name_ar && r.donor_name_ar !== r.display_name"
+                                         x-text="r.donor_name_ar"></div>
+                                </td>
+                                <template x-for="m in matrixMonths" :key="r.donor_cd + '-' + m.key">
+                                    <td class="px-2 py-2 text-right font-mono whitespace-nowrap"
+                                        :class="Number(r[m.key] || 0) > 0 ? 'font-bold text-slate-900 bg-emerald-50/40' : 'text-slate-500'"
+                                        x-text="Number(r[m.key] || 0) > 0 ? fmtBhd(r[m.key]) : '–'"></td>
+                                </template>
+                                <td class="px-3 py-2 text-right font-mono font-extrabold text-[#003d58] bg-slate-50/80 whitespace-nowrap"
+                                    x-text="fmtBhd(r.total_bhd)"></td>
+                            </tr>
+                        </template>
+                        <tr x-show="!matrixLoading && (!matrixData.rows || matrixData.rows.length === 0)">
+                            <td colspan="15" class="p-8 text-center text-slate-400">
+                                <span x-text="matrixYear ? ('No valid cash donations found for fiscal year ' + matrixYear + '.') : 'Select a fiscal year above to view monthly donor donations.'"></span>
+                            </td>
+                        </tr>
+                    </tbody>
+                    <tfoot x-show="matrixData.rows && matrixData.rows.length > 0"
+                           class="sticky bottom-0 z-20 bg-[#faf8f2] border-t-2 border-[#003d58] font-mono text-[11px] font-extrabold text-[#003d58]">
+                        <tr>
+                            <td class="px-2.5 py-2.5 text-center">Σ</td>
+                            <td class="px-3 py-2.5 sticky left-0 bg-[#faf8f2] border-r border-[#d7d3cb]"
+                                x-text="'TOTAL (' + (matrixData.total_donors || 0) + ' Donors)'"></td>
+                            <template x-for="m in matrixMonths" :key="'tot-' + m.key">
+                                <td class="px-2 py-2.5 text-right whitespace-nowrap"
+                                    x-text="Number((matrixData.month_totals || {})[m.key] || 0) > 0 ? fmtBhd((matrixData.month_totals || {})[m.key]) : '0.000'"></td>
+                            </template>
+                            <td class="px-3 py-2.5 text-right bg-[#003d58] text-white whitespace-nowrap"
+                                x-text="fmtBhd(matrixData.grand_total_bhd)"></td>
+                        </tr>
+                    </tfoot>
+                </table>
+            </div>
+        </section>
     </div>
 
     <script>
@@ -441,6 +580,20 @@
                 page: 1,
                 pageSize: 100,
                 chartGranularity: 'year',
+
+                // Annual Donors × Months Matrix state
+                matrixMonths: [
+                    { key: 'm1', label: 'Jan' }, { key: 'm2', label: 'Feb' }, { key: 'm3', label: 'Mar' },
+                    { key: 'm4', label: 'Apr' }, { key: 'm5', label: 'May' }, { key: 'm6', label: 'Jun' },
+                    { key: 'm7', label: 'Jul' }, { key: 'm8', label: 'Aug' }, { key: 'm9', label: 'Sep' },
+                    { key: 'm10', label: 'Oct' }, { key: 'm11', label: 'Nov' }, { key: 'm12', label: 'Dec' }
+                ],
+                matrixYear: null,
+                matrixOlderYear: '',
+                matrixSearch: '',
+                matrixLoading: false,
+                matrixPdfBusy: false,
+                matrixData: { year: null, total_donors: 0, total_receipts: 0, grand_total_bhd: 0, month_totals: {}, rows: [] },
 
                 fmtBhd(v) {
                     return Number(v || 0).toLocaleString('en-US', { minimumFractionDigits: 3, maximumFractionDigits: 3 });
@@ -557,7 +710,195 @@
                     if (lkpRes.ok) {
                         this.lookups = await lkpRes.json();
                     }
-                    await this.runReport();
+                    const lastFive = this.matrixLastFiveYears();
+                    if (lastFive.length > 0) {
+                        this.matrixYear = lastFive[0];
+                    }
+                    await Promise.all([
+                        this.runReport(),
+                        this.matrixYear ? this.loadMatrixReport() : Promise.resolve()
+                    ]);
+                },
+
+                matrixAllYearsSorted() {
+                    const raw = (this.lookups && this.lookups.years && this.lookups.years.length)
+                        ? this.lookups.years
+                        : [2026, 2025, 2024, 2023, 2022];
+                    return [...new Set(raw.map(y => Number(y)).filter(Boolean))].sort((a, b) => b - a);
+                },
+
+                matrixLastFiveYears() {
+                    return this.matrixAllYearsSorted().slice(0, 5);
+                },
+
+                matrixOlderYears() {
+                    return this.matrixAllYearsSorted().slice(5);
+                },
+
+                selectMatrixTagYear(yr) {
+                    this.matrixYear = Number(yr);
+                    this.matrixOlderYear = '';
+                    this.loadMatrixReport();
+                },
+
+                selectMatrixOlderYear() {
+                    if (!this.matrixOlderYear) return;
+                    this.matrixYear = Number(this.matrixOlderYear);
+                    this.loadMatrixReport();
+                },
+
+                async loadMatrixReport() {
+                    if (!this.matrixYear) return;
+                    this.matrixLoading = true;
+                    try {
+                        const qs = new URLSearchParams({
+                            year: String(this.matrixYear),
+                            q: (this.matrixSearch || '').trim()
+                        }).toString();
+                        const res = await fetch('/api/cash-reports/donor-monthly-matrix?' + qs);
+                        if (res.ok) {
+                            this.matrixData = await res.json();
+                        }
+                    } finally {
+                        this.matrixLoading = false;
+                    }
+                },
+
+                matrixExportXlsxUrl() {
+                    if (!this.matrixYear) return '#';
+                    const qs = new URLSearchParams({
+                        year: String(this.matrixYear),
+                        q: (this.matrixSearch || '').trim()
+                    }).toString();
+                    return '/api/cash-reports/donor-monthly-matrix/export-xlsx?' + qs;
+                },
+
+                _escHtml(str) {
+                    return String(str ?? '')
+                        .replace(/&/g, '&amp;')
+                        .replace(/</g, '&lt;')
+                        .replace(/>/g, '&gt;')
+                        .replace(/"/g, '&quot;');
+                },
+
+                buildMatrixExportBodyHtml() {
+                    const rows = (this.matrixData && this.matrixData.rows) ? this.matrixData.rows : [];
+                    const mt = (this.matrixData && this.matrixData.month_totals) ? this.matrixData.month_totals : {};
+                    const nowStr = new Date().toLocaleString('en-GB');
+                    const rowsHtml = rows.map((r, i) => `
+                        <tr>
+                            <td style="text-align:center;color:#64748b;">${i + 1}</td>
+                            <td style="text-align:left;">
+                                <div style="font-weight:700;color:#0f172a;">#${this._escHtml(r.donor_cd)} — ${this._escHtml(r.display_name)}</div>
+                                ${r.donor_name_ar && r.donor_name_ar !== r.display_name ? `<div style="font-size:9px;color:#64748b;font-family:'Cairo',sans-serif;">${this._escHtml(r.donor_name_ar)}</div>` : ''}
+                            </td>
+                            ${this.matrixMonths.map(m => {
+                                const v = Number(r[m.key] || 0);
+                                return `<td style="text-align:right;font-family:monospace;${v > 0 ? 'font-weight:700;color:#0f172a;' : 'color:#cbd5e1;'}">${v > 0 ? this.fmtBhd(v) : '–'}</td>`;
+                            }).join('')}
+                            <td style="text-align:right;font-family:monospace;font-weight:800;color:#003d58;background:#f8fafc;">${this.fmtBhd(r.total_bhd)}</td>
+                        </tr>
+                    `).join('');
+
+                    return `
+                        <div style="font-family:'Inter','Cairo',sans-serif;color:#0f172a;font-size:10px;">
+                            <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #003d58;padding-bottom:8px;margin-bottom:10px;">
+                                <div style="display:flex;align-items:center;gap:10px;">
+                                    <img src="${window.location.origin}/static/logo.webp" alt="Discover Islam Society" style="height:40px;width:auto;">
+                                    <div>
+                                        <div style="font-size:14px;font-weight:800;color:#003d58;">Cash Donors Monthly Matrix — Fiscal Year ${this._escHtml(this.matrixYear)}</div>
+                                        <div style="font-size:11px;color:#475569;font-family:'Cairo',sans-serif;">مصفوفة تبرعات المتبرعين النقديين الشهرية للسنة المالية ${this._escHtml(this.matrixYear)}</div>
+                                    </div>
+                                </div>
+                                <div style="text-align:right;font-size:10px;color:#475569;font-family:monospace;">
+                                    <div><strong>Donors:</strong> ${this.matrixData.total_donors || 0} | <strong>Receipts:</strong> ${this.matrixData.total_receipts || 0}</div>
+                                    <div><strong>Grand Total:</strong> ${this.fmtBhd(this.matrixData.grand_total_bhd)} BHD</div>
+                                    <div>Generated: ${this._escHtml(nowStr)}</div>
+                                </div>
+                            </div>
+                            <table style="width:100%;border-collapse:collapse;font-size:9.5px;">
+                                <thead>
+                                    <tr style="background:#003d58;color:#ffffff;">
+                                        <th style="padding:5px 4px;text-align:center;width:24px;">#</th>
+                                        <th style="padding:5px 6px;text-align:left;min-width:160px;">Donor</th>
+                                        ${this.matrixMonths.map(m => `<th style="padding:5px 4px;text-align:right;font-family:monospace;">${m.label}</th>`).join('')}
+                                        <th style="padding:5px 6px;text-align:right;font-family:monospace;background:#002b3e;">Total (BHD)</th>
+                                    </tr>
+                                </thead>
+                                <tbody>${rowsHtml}</tbody>
+                                <tfoot>
+                                    <tr style="background:#faf8f2;border-top:2px solid #003d58;font-weight:800;color:#003d58;">
+                                        <td style="padding:6px 4px;text-align:center;">Σ</td>
+                                        <td style="padding:6px 6px;text-align:left;">GRAND TOTAL (${this.matrixData.total_donors || 0} Donors)</td>
+                                        ${this.matrixMonths.map(m => `<td style="padding:6px 4px;text-align:right;font-family:monospace;">${this.fmtBhd(mt[m.key] || 0)}</td>`).join('')}
+                                        <td style="padding:6px 6px;text-align:right;font-family:monospace;background:#003d58;color:#ffffff;">${this.fmtBhd(this.matrixData.grand_total_bhd)}</td>
+                                    </tr>
+                                </tfoot>
+                            </table>
+                        </div>
+                    `;
+                },
+
+                printMatrix() {
+                    if (!this.matrixYear || !(this.matrixData.rows && this.matrixData.rows.length)) return;
+                    const printWin = window.open('', '_blank', 'width=1250,height=850');
+                    if (!printWin) {
+                        window.print();
+                        return;
+                    }
+                    printWin.document.write(`
+                        <!DOCTYPE html>
+                        <html>
+                        <head>
+                            <meta charset="UTF-8">
+                            <title>Cash Donors Monthly Matrix ${this._escHtml(this.matrixYear)}</title>
+                            <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=Cairo:wght@500;600;700&display=swap" rel="stylesheet">
+                            <style>
+                                @page { size: A4 landscape; margin: 10mm; }
+                                * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+                                body { margin: 0; background: #fff; }
+                                td, th { border-bottom: 1px solid #e2e8f0; padding: 4px 5px; }
+                                tr { page-break-inside: avoid; }
+                            </style>
+                        </head>
+                        <body>
+                            ${this.buildMatrixExportBodyHtml()}
+                            <script>window.onload = function(){ setTimeout(function(){ window.print(); }, 300); };<\/script>
+                        </body>
+                        </html>
+                    `);
+                    printWin.document.close();
+                },
+
+                async exportMatrixPdf() {
+                    if (!this.matrixYear || !(this.matrixData.rows && this.matrixData.rows.length)) return;
+                    if (typeof html2pdf === 'undefined') {
+                        this.printMatrix();
+                        return;
+                    }
+                    this.matrixPdfBusy = true;
+                    const container = document.createElement('div');
+                    container.style.position = 'fixed';
+                    container.style.left = '-99999px';
+                    container.style.top = '0';
+                    container.style.width = '1060px';
+                    container.style.background = '#ffffff';
+                    container.style.padding = '12px';
+                    container.innerHTML = this.buildMatrixExportBodyHtml();
+                    document.body.appendChild(container);
+                    try {
+                        await html2pdf().set({
+                            margin: [8, 8, 8, 8],
+                            filename: `cash_donor_monthly_matrix_${this.matrixYear}.pdf`,
+                            image: { type: 'jpeg', quality: 0.96 },
+                            html2canvas: { scale: 2, useCORS: true, logging: false },
+                            jsPDF: { unit: 'mm', format: 'a4', orientation: 'landscape' },
+                            pagebreak: { mode: ['css', 'legacy'] }
+                        }).from(container).save();
+                    } finally {
+                        document.body.removeChild(container);
+                        this.matrixPdfBusy = false;
+                    }
                 },
 
                 setChartGranularity(g) {

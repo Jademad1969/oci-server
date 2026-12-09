@@ -11,16 +11,88 @@
         body { font-family: 'Inter', 'Cairo', sans-serif; }
         [x-cloak] { display: none !important; }
 
-        /* Dedicated Print Styles: Strictly 2 Copies Only (Copy 1: Donor Copy, Copy 2: Accountant Copy) */
+        /* Exact-millimeter Pre-Printed A4 Portrait Receipt Styles (Top = Donor, Bottom = Accountant) */
         #print-only-two-copies {
             display: none;
         }
+        .receipt-sheet-half {
+            position: relative;
+            width: 210mm;
+            height: 148.5mm;
+            box-sizing: border-box;
+            overflow: hidden;
+            background: #ffffff;
+            color: #0f172a;
+            font-family: 'Inter', 'Cairo', sans-serif;
+        }
+        .receipt-overlay-layer {
+            position: absolute;
+            inset: 0;
+            pointer-events: none;
+        }
+        .r-chrome {
+            position: absolute;
+            box-sizing: border-box;
+            color: #4b3d33;
+        }
+        .r-dotted-line {
+            position: absolute;
+            height: 0;
+            border-bottom: 0.35mm dotted #948477;
+        }
+        .r-field {
+            position: absolute;
+            box-sizing: border-box;
+            display: flex;
+            align-items: flex-end;
+            overflow: hidden;
+            white-space: nowrap;
+            text-overflow: ellipsis;
+            line-height: 1.15;
+            color: #0f172a;
+        }
+        .r-box-val {
+            position: absolute;
+            box-sizing: border-box;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+            font-weight: 800;
+            color: #0f172a;
+            line-height: 1;
+        }
+        .r-copy-badge {
+            position: absolute;
+            box-sizing: border-box;
+            display: flex;
+            align-items: center;
+            color: #0f172a;
+            border: 0.35mm solid #cbd5e1;
+            background: rgba(248, 250, 252, 0.85);
+            border-radius: 1mm;
+            padding: 0 2mm;
+        }
+        .preview-preprinted-dim .r-chrome {
+            opacity: 0.32;
+        }
+        .preview-preprinted-dim .r-copy-badge {
+            border-color: transparent;
+            background: transparent;
+            padding: 0;
+        }
+
         @media print {
             @page {
-                size: A5 landscape;
+                size: A4 portrait;
                 margin: 0;
             }
+            * {
+                -webkit-print-color-adjust: exact !important;
+                print-color-adjust: exact !important;
+            }
             html, body {
+                width: 210mm !important;
                 margin: 0 !important;
                 padding: 0 !important;
                 height: auto !important;
@@ -43,36 +115,49 @@
             }
             #print-only-two-copies {
                 display: block !important;
-                width: 100% !important;
+                position: relative !important;
+                width: 210mm !important;
+                height: 296mm !important;
                 margin: 0 !important;
                 padding: 0 !important;
-            }
-            .receipt-print-copy {
-                width: 210mm;
-                height: 145mm;
-                padding: 8mm 10mm;
-                box-sizing: border-box;
-                page-break-inside: avoid !important;
-                break-inside: avoid !important;
-                overflow: hidden;
-                position: relative;
-            }
-            .receipt-print-copy.copy-donor {
-                page-break-after: always !important;
-                break-after: page !important;
-            }
-            .receipt-print-copy.copy-accountant {
+                overflow: hidden !important;
                 page-break-after: avoid !important;
                 break-after: avoid !important;
             }
-            .preprinted-only-mode .receipt-static-chrome {
-                visibility: hidden !important;
-                border-color: transparent !important;
-                background: transparent !important;
+            .receipt-print-copy {
+                position: absolute !important;
+                left: 0 !important;
+                width: 210mm !important;
+                margin: 0 !important;
+                padding: 0 !important;
+                box-sizing: border-box !important;
+                overflow: hidden !important;
+                page-break-inside: avoid !important;
+                break-inside: avoid !important;
             }
-            .preprinted-only-mode .receipt-field-box {
+            .receipt-print-copy.copy-donor {
+                top: 0mm !important;
+                height: 148.5mm !important;
+            }
+            .receipt-print-copy.copy-accountant {
+                top: 148.5mm !important;
+                height: 147.5mm !important;
+            }
+            .preprinted-only-mode .r-chrome {
+                visibility: hidden !important;
+                opacity: 0 !important;
+            }
+            .preprinted-only-mode .r-copy-badge {
+                visibility: visible !important;
+                opacity: 1 !important;
                 border-color: transparent !important;
                 background: transparent !important;
+                padding: 0 !important;
+            }
+            .preprinted-only-mode .r-field,
+            .preprinted-only-mode .r-box-val {
+                visibility: visible !important;
+                opacity: 1 !important;
             }
         }
     </style>
@@ -195,7 +280,7 @@
                 </div>
 
                 <!-- 2. Walk-in Donor Lookup & Printed Name -->
-                <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5 text-xs">
+                <div class="pt-3 border-t border-slate-200 space-y-2.5 text-xs">
                     <div class="flex items-center justify-between">
                         <label class="font-bold text-slate-800">1. Select Walk-in Donor (CASH_DONORS)</label>
                         <button type="button" @click="showQuickDonorModal = true"
@@ -272,7 +357,7 @@
                 </div>
 
                 <!-- 4. Payment Method (Cash / Cheque / Visa / Transfer) -->
-                <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-3 text-xs">
+                <div class="pt-3 border-t border-slate-200 space-y-3 text-xs">
                     <div>
                         <label class="block font-bold text-slate-800 mb-1.5">4. Payment Method (TRANS_PAY_TYPE) *</label>
                         <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
@@ -334,14 +419,14 @@
 
                     <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
                         <div class="sm:col-span-8">
-                            <label class="block font-semibold text-slate-700 mb-1">Receipt Description / Attachments</label>
+                            <label class="block font-semibold text-slate-700 mb-1">Receipt Notes / Description (Printed on Notes Line)</label>
                             <input type="text" x-model="form.attachments"
                                    placeholder="e.g. Call Centre Project, Fawri+ IBAN, or Rent Period"
                                    class="w-full border border-slate-300 rounded-lg px-3 py-1.5 bg-white">
                         </div>
                         <div class="sm:col-span-4">
-                            <label class="block font-semibold text-slate-700 mb-1">Additional Remarks</label>
-                            <input type="text" x-model="form.req_reason" placeholder="Optional notes"
+                            <label class="block font-semibold text-slate-700 mb-1">Internal Remarks (Not Printed)</label>
+                            <input type="text" x-model="form.req_reason" placeholder="Internal notes only"
                                    class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 bg-white">
                         </div>
                     </div>
@@ -355,20 +440,20 @@
                     <div class="flex flex-wrap items-center justify-between gap-2">
                         <div class="flex items-center gap-2">
                             <span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>
-                            <span class="font-bold uppercase tracking-wider">Pre-Printed Payment Receipt Printer (2 Copies Only)</span>
+                            <span class="font-bold uppercase tracking-wider">Pre-Printed A4 Receipt Printer (2 Copies)</span>
                         </div>
                         <div class="flex items-center gap-2">
-                            <span class="px-2 py-0.5 rounded bg-slate-800 text-amber-300 font-mono text-[10px] font-bold">Copy 1: Donor • Copy 2: Accountant</span>
+                            <span class="px-2 py-0.5 rounded bg-slate-800 text-amber-300 font-mono text-[10px] font-bold">1 A4 Page • Top: Donor Copy • Bottom: Accountant Copy</span>
                             <button type="button" @click="printCurrentReceipt()"
                                     class="px-3.5 py-1.5 rounded-lg bg-[#d29535] hover:bg-[#be8225] text-[#002333] font-extrabold transition inline-flex items-center gap-1.5 shadow-xs">
                                 <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></svg>
-                                <span>Print 2 Copies</span>
+                                <span>Print A4 (2 Copies)</span>
                             </button>
                         </div>
                     </div>
 
-                    <div class="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-800 text-[11px]">
-                        <div class="flex items-center gap-2">
+                    <div class="flex flex-wrap items-center justify-between gap-2.5 pt-2 border-t border-slate-800 text-[11px]">
+                        <div class="flex items-center gap-1.5">
                             <span class="text-slate-400">Print Mode:</span>
                             <button type="button" @click="printSettings.preprintedOnly = true; savePrintSettings()"
                                     :class="printSettings.preprintedOnly ? 'bg-amber-500 text-slate-950 font-bold' : 'bg-slate-800 text-slate-300'"
@@ -382,148 +467,177 @@
                             </button>
                         </div>
 
-                        <div class="flex items-center gap-2">
+                        <div class="flex flex-wrap items-center gap-2">
                             <span class="text-slate-400">Calibration (mm):</span>
                             <label class="flex items-center gap-1">
                                 <span>X:</span>
-                                <input type="number" x-model.number="printSettings.offsetX" @change="savePrintSettings()"
-                                       class="w-12 bg-slate-800 border border-slate-700 rounded px-1.5 py-0.5 font-mono text-center text-white">
+                                <input type="number" step="0.5" x-model.number="printSettings.offsetX" @change="savePrintSettings()"
+                                       class="w-14 bg-slate-800 border border-slate-700 rounded px-1.5 py-0.5 font-mono text-center text-white">
                             </label>
                             <label class="flex items-center gap-1">
                                 <span>Y:</span>
-                                <input type="number" x-model.number="printSettings.offsetY" @change="savePrintSettings()"
-                                       class="w-12 bg-slate-800 border border-slate-700 rounded px-1.5 py-0.5 font-mono text-center text-white">
+                                <input type="number" step="0.5" x-model.number="printSettings.offsetY" @change="savePrintSettings()"
+                                       class="w-14 bg-slate-800 border border-slate-700 rounded px-1.5 py-0.5 font-mono text-center text-white">
                             </label>
+                            <label class="flex items-center gap-1" title="Extra vertical shift for Copy 2 (Bottom half of A4)">
+                                <span>Copy 2 ΔY:</span>
+                                <input type="number" step="0.5" x-model.number="printSettings.copy2OffsetY" @change="savePrintSettings()"
+                                       class="w-14 bg-slate-800 border border-slate-700 rounded px-1.5 py-0.5 font-mono text-center text-white">
+                            </label>
+                            <button type="button" @click="resetPrintSettings()"
+                                    class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 font-semibold transition">
+                                Reset
+                            </button>
                         </div>
+                    </div>
+
+                    <div class="flex items-center justify-between gap-2 text-[10px] text-slate-400 pt-1 border-t border-slate-800/80">
+                        <span>Browser Print Dialog: <strong class="text-slate-200">Paper = A4 Portrait • Margins = None • Scale = 100%</strong></span>
+                        <span class="font-mono text-amber-300/90" x-text="printSettings.preprintedOnly ? 'Stationery faded in preview' : 'Full template preview'"></span>
                     </div>
                 </div>
 
-                <!-- Printable Receipt Canvas (Simulates the Pre-Printed Form on screen, and obeys preprintedOnly during @media print) -->
-                <div id="printable-receipt-sheet"
-                     :class="printSettings.preprintedOnly ? 'preprinted-only-mode' : ''"
-                     class="bg-white rounded-xl border-2 border-amber-700/40 shadow-md p-6 relative overflow-hidden">
+                <!-- Live Scaled Receipt Preview (1:1 geometry of Top Half Donor Copy) -->
+                <div x-ref="previewWrap" class="w-full overflow-hidden rounded-xl border-2 border-amber-700/40 bg-slate-200/70 shadow-md">
+                    <div :style="`width: 100%; height: ${Math.round(561.26 * previewScale)}px; position: relative; overflow: hidden;`">
+                        <div id="printable-receipt-sheet"
+                             :class="printSettings.preprintedOnly ? 'receipt-sheet-half preview-preprinted-dim' : 'receipt-sheet-half'"
+                             :style="`transform: scale(${previewScale}); transform-origin: top left;`">
+                            <div class="receipt-overlay-layer"
+                                 :style="`transform: translate(${printSettings.offsetX || 0}mm, ${printSettings.offsetY || 0}mm);`">
 
-                    <div :style="`transform: translate(${printSettings.offsetX || 0}mm, ${printSettings.offsetY || 0}mm);`"
-                         class="space-y-4">
-
-                        <!-- Top Official Header (Hidden in Pre-Printed Form Mode when printing onto physical stationery) -->
-                        <div class="receipt-static-chrome flex items-start justify-between border-b-2 border-slate-800 pb-3">
-                            <div>
-                                <div class="text-sm font-extrabold text-slate-900 tracking-wide uppercase">Discover Islam Society</div>
-                                <div class="text-[11px] text-slate-600">Kingdom of Bahrain • P.O. Box 11622, Manama</div>
-                                <div class="text-[10px] font-mono text-slate-500 mt-0.5">OFFICIAL PAYMENT RECEIPT VOUCHER</div>
-                            </div>
-                            <div class="text-center px-3.5 py-1.5 rounded-lg border-2 border-slate-800 bg-slate-50 shrink-0">
-                                <div class="text-[10px] font-bold uppercase tracking-wider text-slate-600 whitespace-nowrap">RECEIPT VOUCHER</div>
-                                <div class="text-xs font-bold text-slate-900 whitespace-nowrap" dir="rtl" style="font-family: 'Cairo', sans-serif;">سند قبض / إيصال استلام</div>
-                            </div>
-                            <div class="text-right" style="font-family: 'Cairo', sans-serif;">
-                                <div class="text-base font-bold text-slate-900">جمعية اكتشف الإسلام</div>
-                                <div class="text-[11px] text-slate-600">مملكة البحرين - المنامة</div>
-                            </div>
-                        </div>
-
-                        <!-- Row 1: Receipt No, Date, Amount in Figures (BHD / Fils) -->
-                        <div class="grid grid-cols-12 gap-3 items-center pt-1">
-                            <div class="col-span-4 receipt-field-box border border-slate-300 rounded-lg p-2 bg-slate-50/70">
-                                <div class="receipt-static-chrome flex justify-between text-[10px] text-slate-500 font-semibold">
-                                    <span>Receipt No.</span>
-                                    <span style="font-family: 'Cairo', sans-serif;">رقم الإيصال</span>
+                                <!-- Static Pre-Printed Stationery Simulation (dimmed in overlay mode on screen) -->
+                                <div class="r-chrome text-center" style="top: 5mm; left: 78mm; width: 54mm;">
+                                    <div class="font-bold text-[11pt] text-[#6d533d]" style="font-family: 'Cairo', sans-serif;">اكتشف الإسلام</div>
+                                    <div class="font-extrabold text-[8pt] tracking-wide text-[#4b3d33]">DISCOVER ISLAM SOCIETY</div>
+                                    <div class="text-[6.5pt] text-[#7c6655]">Established 1987</div>
                                 </div>
-                                <div class="font-mono text-base font-extrabold text-rose-700 mt-0.5"
-                                     x-text="form.vouch_no + ' / ' + form.trns_year"></div>
-                            </div>
-
-                            <div class="col-span-4 receipt-field-box border border-slate-300 rounded-lg p-2 bg-slate-50/70">
-                                <div class="receipt-static-chrome flex justify-between text-[10px] text-slate-500 font-semibold">
-                                    <span>Date</span>
-                                    <span style="font-family: 'Cairo', sans-serif;">التاريخ</span>
+                                <div class="r-chrome flex flex-col items-center justify-center rounded-[2.5mm] border-[0.35mm] border-[#a89483]"
+                                     style="top: 31.5mm; left: 84.5mm; width: 41mm; height: 13.3mm;">
+                                    <div class="text-[10.5pt] font-bold text-[#6d533d] leading-tight" style="font-family: 'Cairo', sans-serif;">سند استلام</div>
+                                    <div class="text-[9.5pt] font-semibold text-[#6d533d] leading-tight">Receipt Voucher</div>
                                 </div>
-                                <div class="font-mono text-sm font-bold text-slate-900 mt-0.5"
-                                     x-text="form.trans_date || '-'"></div>
-                            </div>
 
-                            <div class="col-span-4 receipt-field-box border-2 border-emerald-700 rounded-lg p-2 bg-emerald-50/50">
-                                <div class="receipt-static-chrome flex justify-between text-[10px] text-emerald-800 font-bold">
-                                    <span>Amount (BHD)</span>
-                                    <span style="font-family: 'Cairo', sans-serif;">المبلغ (د.ب)</span>
+                                <div class="r-chrome text-[9.5pt] font-medium" style="left: 11mm; top: 41.2mm;">Receipt No.</div>
+                                <div class="r-chrome text-[9.5pt] font-medium" style="left: 167mm; top: 41.5mm;">Date</div>
+
+                                <!-- 8 Bilingual Dotted Lines -->
+                                <div class="r-chrome text-[9pt]" style="left: 11mm; top: 53.3mm;">Received with thanks from</div>
+                                <div class="r-chrome r-dotted-line" style="left: 52mm; top: 57.9mm; width: 109mm;"></div>
+                                <div class="r-chrome text-[9.5pt] font-semibold" dir="rtl" style="right: 11mm; top: 52.8mm; font-family: 'Cairo', sans-serif;">استلمت مع الشكر من</div>
+
+                                <div class="r-chrome text-[9pt]" style="left: 11mm; top: 61.0mm;">Address</div>
+                                <div class="r-chrome r-dotted-line" style="left: 26mm; top: 65.6mm; width: 159mm;"></div>
+                                <div class="r-chrome text-[9.5pt] font-semibold" dir="rtl" style="right: 11mm; top: 60.5mm; font-family: 'Cairo', sans-serif;">العنوان</div>
+
+                                <div class="r-chrome text-[9pt]" style="left: 11mm; top: 68.8mm;">Tel</div>
+                                <div class="r-chrome r-dotted-line" style="left: 19mm; top: 73.4mm; width: 165mm;"></div>
+                                <div class="r-chrome text-[9.5pt] font-semibold" dir="rtl" style="right: 11mm; top: 68.3mm; font-family: 'Cairo', sans-serif;">الهاتف</div>
+
+                                <div class="r-chrome text-[9pt]" style="left: 11mm; top: 76.5mm;">Payment Type</div>
+                                <div class="r-chrome r-dotted-line" style="left: 35mm; top: 81.1mm; width: 140mm;"></div>
+                                <div class="r-chrome text-[9.5pt] font-semibold" dir="rtl" style="right: 11mm; top: 76.0mm; font-family: 'Cairo', sans-serif;">طريقة الدفع</div>
+
+                                <div class="r-chrome text-[9pt]" style="left: 11mm; top: 84.2mm;">Bank</div>
+                                <div class="r-chrome r-dotted-line" style="left: 22mm; top: 88.8mm; width: 157mm;"></div>
+                                <div class="r-chrome text-[9.5pt] font-semibold" dir="rtl" style="right: 11mm; top: 83.7mm; font-family: 'Cairo', sans-serif;">اسم البنك</div>
+
+                                <div class="r-chrome text-[9pt]" style="left: 11mm; top: 91.9mm;">The Sum of BD</div>
+                                <div class="r-chrome r-dotted-line" style="left: 35mm; top: 96.5mm; width: 142mm;"></div>
+                                <div class="r-chrome text-[9.5pt] font-semibold" dir="rtl" style="right: 11mm; top: 91.4mm; font-family: 'Cairo', sans-serif;">مبلغاً وقدره</div>
+
+                                <div class="r-chrome text-[9pt]" style="left: 11mm; top: 99.6mm;">Being</div>
+                                <div class="r-chrome r-dotted-line" style="left: 22.5mm; top: 104.2mm; width: 159.5mm;"></div>
+                                <div class="r-chrome text-[9.5pt] font-semibold" dir="rtl" style="right: 11mm; top: 99.1mm; font-family: 'Cairo', sans-serif;">وذلك عن</div>
+
+                                <div class="r-chrome text-[9pt]" style="left: 11mm; top: 107.4mm;">Notes</div>
+                                <div class="r-chrome r-dotted-line" style="left: 23mm; top: 112.0mm; width: 158mm;"></div>
+                                <div class="r-chrome text-[9.5pt] font-semibold" dir="rtl" style="right: 11mm; top: 106.9mm; font-family: 'Cairo', sans-serif;">ملاحظات</div>
+
+                                <!-- Bottom Signature + Amount B.D Boxes Chrome -->
+                                <div class="r-chrome text-[9pt]" style="left: 7.5mm; top: 119.5mm;">Signature</div>
+                                <div class="r-chrome r-dotted-line" style="left: 23.5mm; top: 123.6mm; width: 63.5mm;"></div>
+                                <div class="r-chrome text-[10.5pt] font-bold" style="left: 131mm; top: 120.8mm;">Amount B.D</div>
+                                <div class="r-chrome" style="left: 155.5mm; top: 118.0mm; width: 23.0mm; height: 9.5mm; border: 0.35mm solid #64748b; border-radius: 1.5mm;"></div>
+                                <div class="r-chrome" style="left: 179.5mm; top: 118.0mm; width: 22.0mm; height: 9.5mm; border: 0.35mm solid #64748b; border-radius: 1.5mm;"></div>
+
+                                <!-- Official Stationery Footer -->
+                                <div class="r-chrome" style="left: 9mm; top: 129.5mm; width: 192mm; border-top: 0.4mm solid #8c6d53;"></div>
+                                <div class="r-chrome text-center text-[7pt] leading-[1.35] text-[#6d533d]" style="left: 10mm; top: 130.8mm; width: 190mm;">
+                                    <div>(+973) 17537373 - P.O. Box 10901, Manama, Kingdom of Bahrain</div>
+                                    <div>www.discoverislambh.com | discoverislambahrain@gmail.com</div>
+                                    <div>Bahrain Islamic Bank A/C (100000007848), Alsalam Bank A/C (228294100130)</div>
                                 </div>
-                                <div class="font-mono text-base font-extrabold text-slate-950 text-right mt-0.5"
-                                     x-text="'BD ' + Number(form.trans_val || 0).toFixed(3)"></div>
-                            </div>
-                        </div>
 
-                        <!-- Row 2: Received From -->
-                        <div class="receipt-field-box border-b border-dashed border-slate-400 pb-2">
-                            <div class="flex items-baseline justify-between gap-2">
-                                <span class="receipt-static-chrome text-[11px] font-bold text-slate-600 shrink-0">Received with thanks from:</span>
-                                <span class="text-sm font-bold text-slate-950 text-center flex-1 px-2"
-                                      style="font-family: 'Inter', 'Cairo', sans-serif;"
-                                      x-text="form.don_req_desc || '____________________________________'"></span>
-                                <span class="receipt-static-chrome text-xs font-bold text-slate-700 shrink-0" dir="rtl" style="font-family: 'Cairo', sans-serif;">استلمنا من الفاضل:</span>
-                            </div>
-                            <div class="flex items-center justify-between text-[11px] text-slate-500 mt-1">
-                                <span class="font-mono" x-text="'Donor Code: #' + (form.donor_code || '-')"></span>
-                                <span class="font-mono" x-show="form.tel" x-text="'Tel: ' + form.tel"></span>
-                            </div>
-                        </div>
-
-                        <!-- Row 3: The Sum of (Amount in Words) -->
-                        <div class="receipt-field-box border-b border-dashed border-slate-400 pb-2">
-                            <div class="flex items-baseline justify-between gap-2">
-                                <span class="receipt-static-chrome text-[11px] font-bold text-slate-600 shrink-0">The sum of:</span>
-                                <span class="text-xs font-bold text-slate-900 italic text-center flex-1 px-2"
-                                      x-text="(form.amt_txt || 'Zero Dinar, Zero Fils') + ' Only'"></span>
-                                <span class="receipt-static-chrome text-xs font-bold text-slate-700 shrink-0" dir="rtl" style="font-family: 'Cairo', sans-serif;">مبلغاً وقدره:</span>
-                            </div>
-                        </div>
-
-                        <!-- Row 4: Payment Mode (Cash / Cheque / Bank) -->
-                        <div class="receipt-field-box border-b border-dashed border-slate-400 pb-2 grid grid-cols-12 gap-2 text-xs items-center">
-                            <div class="col-span-4">
-                                <span class="receipt-static-chrome text-[11px] font-bold text-slate-600">Payment Mode: </span>
-                                <span class="font-bold text-slate-950 uppercase ml-1" x-text="selectedPayTypeName()"></span>
-                            </div>
-                            <div class="col-span-4">
-                                <span class="receipt-static-chrome text-[11px] font-bold text-slate-600">Cheque / Ref No: </span>
-                                <span class="font-mono font-bold text-slate-900 ml-1" x-text="form.cheq_visa_no || '-'"></span>
-                            </div>
-                            <div class="col-span-4">
-                                <span class="receipt-static-chrome text-[11px] font-bold text-slate-600">Bank: </span>
-                                <span class="font-semibold text-slate-900 ml-1" x-text="selectedBankName() || '-'"></span>
-                            </div>
-                        </div>
-
-                        <!-- Row 5: Being / Donation Purpose & Notes -->
-                        <div class="receipt-field-box border-b border-dashed border-slate-400 pb-2">
-                            <div class="flex items-baseline justify-between gap-2">
-                                <span class="receipt-static-chrome text-[11px] font-bold text-slate-600 shrink-0">Being (Purpose):</span>
-                                <div class="flex-1 px-2 text-center">
-                                    <span class="text-xs font-bold text-slate-950" x-text="selectedBandName()"></span>
-                                    <span x-show="form.attachments" class="text-xs text-slate-700" x-text="' — ' + form.attachments"></span>
+                                <!-- DYNAMIC DATA OVERLAY (Always Printed) -->
+                                <div class="r-copy-badge font-extrabold tracking-wide uppercase text-[9.5pt]"
+                                     style="left: 11mm; top: 13mm; width: 64mm; height: 7mm; justify-content: flex-start;">
+                                    DONOR COPY
                                 </div>
-                                <span class="receipt-static-chrome text-xs font-bold text-slate-700 shrink-0" dir="rtl" style="font-family: 'Cairo', sans-serif;">وذلك عن:</span>
-                            </div>
-                        </div>
+                                <div class="r-copy-badge font-bold text-[10pt]" dir="rtl"
+                                     style="left: 135mm; top: 13mm; width: 64mm; height: 7mm; justify-content: flex-start; font-family: 'Cairo', sans-serif;">
+                                    نسخة المتبرع (الأصل)
+                                </div>
 
-                        <!-- Row 6: Cashier Signature & Footer -->
-                        <div class="pt-3 flex items-end justify-between text-xs">
-                            <div>
-                                <div class="receipt-static-chrome text-[10px] text-slate-500 uppercase">Issued By (Cashier)</div>
-                                <div class="font-mono font-bold text-slate-900 text-xs mt-0.5"
+                                <div x-show="form.receipt_status === 2"
+                                     class="r-field justify-center items-center font-extrabold text-[9.5pt] text-rose-700 border border-rose-500 rounded bg-rose-50/90"
+                                     style="left: 72mm; top: 45.5mm; width: 66mm; height: 6.5mm;">
+                                    CANCELLED / ملغى
+                                </div>
+
+                                <div class="r-field font-mono font-extrabold text-[10.5pt]" dir="ltr"
+                                     style="left: 31mm; top: 40.5mm; width: 48mm; height: 6mm;"
+                                     x-text="receiptNoFormatted()"></div>
+
+                                <div class="r-field font-mono font-bold text-[9.5pt]" dir="ltr"
+                                     style="left: 176mm; top: 40.8mm; width: 26mm; height: 6mm;"
+                                     x-text="formatReceiptDate(form.trans_date)"></div>
+
+                                <div class="r-field justify-center font-bold" dir="auto"
+                                     :style="`left: 52mm; top: 52.1mm; width: 109mm; height: 5.8mm; font-size: ${receiptDonorLine().length > 42 ? '9pt' : '10.5pt'};`"
+                                     x-text="receiptDonorLine()"></div>
+
+                                <div class="r-field justify-center font-semibold" dir="auto"
+                                     :style="`left: 26mm; top: 59.8mm; width: 159mm; height: 5.8mm; font-size: ${receiptAddress().length > 65 ? '8pt' : '9.5pt'};`"
+                                     x-text="receiptAddress()"></div>
+
+                                <div class="r-field justify-center font-mono font-bold text-[10pt]" dir="ltr"
+                                     style="left: 19mm; top: 67.6mm; width: 165mm; height: 5.8mm;"
+                                     x-text="receiptTel()"></div>
+
+                                <div class="r-field justify-center font-bold" dir="auto"
+                                     :style="`left: 35mm; top: 75.3mm; width: 140mm; height: 5.8mm; font-size: ${receiptPaymentLine().length > 55 ? '8.5pt' : '10pt'};`"
+                                     x-text="receiptPaymentLine()"></div>
+
+                                <div class="r-field justify-center font-bold text-[10pt]" dir="auto"
+                                     style="left: 22mm; top: 83.0mm; width: 157mm; height: 5.8mm;"
+                                     x-text="selectedBankName()"></div>
+
+                                <div class="r-field justify-center font-bold italic" dir="auto"
+                                     :style="`left: 35mm; top: 90.7mm; width: 142mm; height: 5.8mm; font-size: ${receiptAmountWords().length > 68 ? '8pt' : '9.5pt'};`"
+                                     x-text="receiptAmountWords()"></div>
+
+                                <div class="r-field justify-center font-bold text-[10pt]" dir="auto"
+                                     style="left: 22.5mm; top: 98.4mm; width: 159.5mm; height: 5.8mm;"
+                                     x-text="selectedBandName()"></div>
+
+                                <div class="r-field justify-center font-semibold" dir="auto"
+                                     :style="`left: 23mm; top: 106.2mm; width: 158mm; height: 5.8mm; font-size: ${(form.attachments || '').trim().length > 72 ? '8pt' : '9.5pt'};`"
+                                     x-text="(form.attachments || '').trim()"></div>
+
+                                <div class="r-field justify-center items-center font-semibold text-[8.5pt] text-slate-800"
+                                     style="left: 23.5mm; top: 124.2mm; width: 63.5mm; height: 4.8mm;"
                                      x-text="form.user_name || lookups.current_user || 'SAJJAD'"></div>
-                            </div>
-                            <div class="text-center">
-                                <span x-show="form.receipt_status === 2" class="px-3 py-1 rounded bg-rose-100 text-rose-800 font-bold text-xs uppercase border border-rose-300">
-                                    CANCELLED RECEIPT
-                                </span>
-                            </div>
-                            <div class="text-right">
-                                <div class="receipt-static-chrome text-[10px] text-slate-500" style="font-family: 'Cairo', sans-serif;">توقيع المستلم / الختم</div>
-                                <div class="receipt-static-chrome w-36 border-b border-slate-400 mt-5"></div>
+
+                                <div class="r-box-val"
+                                     :style="`left: 155.5mm; top: 118.0mm; width: 23.0mm; height: 9.5mm; font-size: ${amountDinars().length > 6 ? '10.5pt' : '12.5pt'};`"
+                                     x-text="amountDinars()"></div>
+
+                                <div class="r-box-val text-[12.5pt]"
+                                     style="left: 179.5mm; top: 118.0mm; width: 22.0mm; height: 9.5mm;"
+                                     x-text="amountFils()"></div>
                             </div>
                         </div>
-
                     </div>
                 </div>
             </section>
@@ -660,136 +774,138 @@
         </section>
     </div>
 
-    <!-- DEDICATED 2-COPY PRINT CONTAINER (Strictly 2 Pages: Page 1 = Donor Copy, Page 2 = Accountant Copy) -->
+    <!-- DEDICATED 2-COPY A4 PORTRAIT PRINT CONTAINER (Top Half = Donor Copy, Bottom Half = Accountant Copy) -->
     <div id="print-only-two-copies" :class="printSettings.preprintedOnly ? 'preprinted-only-mode' : ''">
-        <template x-for="(copyMeta, idx) in [{id: 'donor', en: 'COPY 1 — DONOR COPY', ar: 'نسخة المتبرع (الأصل)', cls: 'copy-donor'}, {id: 'accountant', en: 'COPY 2 — ACCOUNTANT COPY', ar: 'نسخة المحاسبة', cls: 'copy-accountant'}]" :key="copyMeta.id">
-            <div :class="'receipt-print-copy ' + copyMeta.cls">
-                <div :style="`transform: translate(${printSettings.offsetX || 0}mm, ${printSettings.offsetY || 0}mm);`"
-                     class="space-y-4">
+        <template x-for="copyMeta in [{id: 'donor', en: 'DONOR COPY', ar: 'نسخة المتبرع (الأصل)', cls: 'copy-donor'}, {id: 'accountant', en: 'ACCOUNTANT COPY', ar: 'نسخة المحاسبة', cls: 'copy-accountant'}]" :key="copyMeta.id">
+            <div :class="'receipt-sheet-half receipt-print-copy ' + copyMeta.cls">
+                <div class="receipt-overlay-layer"
+                     :style="`transform: translate(${printSettings.offsetX || 0}mm, ${(printSettings.offsetY || 0) + (copyMeta.id === 'accountant' ? (printSettings.copy2OffsetY || 0) : 0)}mm);`">
 
-                    <!-- Official Receipt Header -->
-                    <div class="receipt-static-chrome flex items-start justify-between border-b-2 border-slate-800 pb-2.5">
-                        <div>
-                            <div class="text-sm font-extrabold text-slate-900 tracking-wide uppercase">Discover Islam Society</div>
-                            <div class="text-[11px] text-slate-600">Kingdom of Bahrain • P.O. Box 11622, Manama</div>
-                            <div class="text-[10px] font-mono text-slate-500 mt-0.5">OFFICIAL PAYMENT RECEIPT VOUCHER</div>
-                        </div>
-                        <div class="text-center px-3 py-1 rounded-lg border-2 border-slate-800 bg-slate-50">
-                            <div class="text-[10px] font-bold uppercase tracking-wider text-slate-600">RECEIPT VOUCHER</div>
-                            <div class="text-xs font-bold text-slate-900" style="font-family: 'Cairo', sans-serif;">سند قبض / إيصال استلام</div>
-                        </div>
-                        <div class="text-right" style="font-family: 'Cairo', sans-serif;">
-                            <div class="text-base font-bold text-slate-900">جمعية اكتشف الإسلام</div>
-                            <div class="text-[11px] text-slate-600">مملكة البحرين - المنامة</div>
-                        </div>
+                    <!-- Static Pre-Printed Stationery Chrome (hidden in Pre-Printed Overlay mode) -->
+                    <div class="r-chrome text-center" style="top: 5mm; left: 78mm; width: 54mm;">
+                        <div class="font-bold text-[11pt] text-[#6d533d]" style="font-family: 'Cairo', sans-serif;">اكتشف الإسلام</div>
+                        <div class="font-extrabold text-[8pt] tracking-wide text-[#4b3d33]">DISCOVER ISLAM SOCIETY</div>
+                        <div class="text-[6.5pt] text-[#7c6655]">Established 1987</div>
+                    </div>
+                    <div class="r-chrome flex flex-col items-center justify-center rounded-[2.5mm] border-[0.35mm] border-[#a89483]"
+                         style="top: 31.5mm; left: 84.5mm; width: 41mm; height: 13.3mm;">
+                        <div class="text-[10.5pt] font-bold text-[#6d533d] leading-tight" style="font-family: 'Cairo', sans-serif;">سند استلام</div>
+                        <div class="text-[9.5pt] font-semibold text-[#6d533d] leading-tight">Receipt Voucher</div>
                     </div>
 
-                    <!-- Copy Label Banner (Donor Copy vs Accountant Copy) -->
-                    <div class="flex items-center justify-between px-3 py-1 rounded border border-slate-400 bg-slate-100/80 text-xs font-bold">
-                        <span class="uppercase tracking-wider text-slate-900" x-text="copyMeta.en"></span>
-                        <span class="text-slate-900" style="font-family: 'Cairo', sans-serif;" x-text="copyMeta.ar"></span>
+                    <div class="r-chrome text-[9.5pt] font-medium" style="left: 11mm; top: 41.2mm;">Receipt No.</div>
+                    <div class="r-chrome text-[9.5pt] font-medium" style="left: 167mm; top: 41.5mm;">Date</div>
+
+                    <div class="r-chrome text-[9pt]" style="left: 11mm; top: 53.3mm;">Received with thanks from</div>
+                    <div class="r-chrome r-dotted-line" style="left: 52mm; top: 57.9mm; width: 109mm;"></div>
+                    <div class="r-chrome text-[9.5pt] font-semibold" dir="rtl" style="right: 11mm; top: 52.8mm; font-family: 'Cairo', sans-serif;">استلمت مع الشكر من</div>
+
+                    <div class="r-chrome text-[9pt]" style="left: 11mm; top: 61.0mm;">Address</div>
+                    <div class="r-chrome r-dotted-line" style="left: 26mm; top: 65.6mm; width: 159mm;"></div>
+                    <div class="r-chrome text-[9.5pt] font-semibold" dir="rtl" style="right: 11mm; top: 60.5mm; font-family: 'Cairo', sans-serif;">العنوان</div>
+
+                    <div class="r-chrome text-[9pt]" style="left: 11mm; top: 68.8mm;">Tel</div>
+                    <div class="r-chrome r-dotted-line" style="left: 19mm; top: 73.4mm; width: 165mm;"></div>
+                    <div class="r-chrome text-[9.5pt] font-semibold" dir="rtl" style="right: 11mm; top: 68.3mm; font-family: 'Cairo', sans-serif;">الهاتف</div>
+
+                    <div class="r-chrome text-[9pt]" style="left: 11mm; top: 76.5mm;">Payment Type</div>
+                    <div class="r-chrome r-dotted-line" style="left: 35mm; top: 81.1mm; width: 140mm;"></div>
+                    <div class="r-chrome text-[9.5pt] font-semibold" dir="rtl" style="right: 11mm; top: 76.0mm; font-family: 'Cairo', sans-serif;">طريقة الدفع</div>
+
+                    <div class="r-chrome text-[9pt]" style="left: 11mm; top: 84.2mm;">Bank</div>
+                    <div class="r-chrome r-dotted-line" style="left: 22mm; top: 88.8mm; width: 157mm;"></div>
+                    <div class="r-chrome text-[9.5pt] font-semibold" dir="rtl" style="right: 11mm; top: 83.7mm; font-family: 'Cairo', sans-serif;">اسم البنك</div>
+
+                    <div class="r-chrome text-[9pt]" style="left: 11mm; top: 91.9mm;">The Sum of BD</div>
+                    <div class="r-chrome r-dotted-line" style="left: 35mm; top: 96.5mm; width: 142mm;"></div>
+                    <div class="r-chrome text-[9.5pt] font-semibold" dir="rtl" style="right: 11mm; top: 91.4mm; font-family: 'Cairo', sans-serif;">مبلغاً وقدره</div>
+
+                    <div class="r-chrome text-[9pt]" style="left: 11mm; top: 99.6mm;">Being</div>
+                    <div class="r-chrome r-dotted-line" style="left: 22.5mm; top: 104.2mm; width: 159.5mm;"></div>
+                    <div class="r-chrome text-[9.5pt] font-semibold" dir="rtl" style="right: 11mm; top: 99.1mm; font-family: 'Cairo', sans-serif;">وذلك عن</div>
+
+                    <div class="r-chrome text-[9pt]" style="left: 11mm; top: 107.4mm;">Notes</div>
+                    <div class="r-chrome r-dotted-line" style="left: 23mm; top: 112.0mm; width: 158mm;"></div>
+                    <div class="r-chrome text-[9.5pt] font-semibold" dir="rtl" style="right: 11mm; top: 106.9mm; font-family: 'Cairo', sans-serif;">ملاحظات</div>
+
+                    <div class="r-chrome text-[9pt]" style="left: 7.5mm; top: 119.5mm;">Signature</div>
+                    <div class="r-chrome r-dotted-line" style="left: 23.5mm; top: 123.6mm; width: 63.5mm;"></div>
+                    <div class="r-chrome text-[10.5pt] font-bold" style="left: 131mm; top: 120.8mm;">Amount B.D</div>
+                    <div class="r-chrome" style="left: 155.5mm; top: 118.0mm; width: 23.0mm; height: 9.5mm; border: 0.35mm solid #64748b; border-radius: 1.5mm;"></div>
+                    <div class="r-chrome" style="left: 179.5mm; top: 118.0mm; width: 22.0mm; height: 9.5mm; border: 0.35mm solid #64748b; border-radius: 1.5mm;"></div>
+
+                    <div class="r-chrome" style="left: 9mm; top: 129.5mm; width: 192mm; border-top: 0.4mm solid #8c6d53;"></div>
+                    <div class="r-chrome text-center text-[7pt] leading-[1.35] text-[#6d533d]" style="left: 10mm; top: 130.8mm; width: 190mm;">
+                        <div>(+973) 17537373 - P.O. Box 10901, Manama, Kingdom of Bahrain</div>
+                        <div>www.discoverislambh.com | discoverislambahrain@gmail.com</div>
+                        <div>Bahrain Islamic Bank A/C (100000007848), Alsalam Bank A/C (228294100130)</div>
                     </div>
 
-                    <!-- Row 1: Receipt No, Date, Amount in Figures (BHD) -->
-                    <div class="grid grid-cols-12 gap-3 items-center">
-                        <div class="col-span-4 receipt-field-box border border-slate-300 rounded-lg p-2">
-                            <div class="receipt-static-chrome flex justify-between text-[10px] text-slate-500 font-semibold">
-                                <span>Receipt No.</span>
-                                <span style="font-family: 'Cairo', sans-serif;">رقم الإيصال</span>
-                            </div>
-                            <div class="font-mono text-base font-extrabold text-rose-700 mt-0.5"
-                                 x-text="form.vouch_no + ' / ' + form.trns_year"></div>
-                        </div>
+                    <!-- Dynamic Data Overlay (Always Printed) -->
+                    <div class="r-copy-badge font-extrabold tracking-wide uppercase text-[9.5pt]"
+                         style="left: 11mm; top: 13mm; width: 64mm; height: 7mm; justify-content: flex-start;"
+                         x-text="copyMeta.en"></div>
+                    <div class="r-copy-badge font-bold text-[10pt]" dir="rtl"
+                         style="left: 135mm; top: 13mm; width: 64mm; height: 7mm; justify-content: flex-start; font-family: 'Cairo', sans-serif;"
+                         x-text="copyMeta.ar"></div>
 
-                        <div class="col-span-4 receipt-field-box border border-slate-300 rounded-lg p-2">
-                            <div class="receipt-static-chrome flex justify-between text-[10px] text-slate-500 font-semibold">
-                                <span>Date</span>
-                                <span style="font-family: 'Cairo', sans-serif;">التاريخ</span>
-                            </div>
-                            <div class="font-mono text-sm font-bold text-slate-900 mt-0.5"
-                                 x-text="form.trans_date || '-'"></div>
-                        </div>
-
-                        <div class="col-span-4 receipt-field-box border-2 border-emerald-700 rounded-lg p-2">
-                            <div class="receipt-static-chrome flex justify-between text-[10px] text-emerald-800 font-bold">
-                                <span>Amount (BHD)</span>
-                                <span style="font-family: 'Cairo', sans-serif;">المبلغ (د.ب)</span>
-                            </div>
-                            <div class="font-mono text-base font-extrabold text-slate-950 text-right mt-0.5"
-                                 x-text="'BD ' + Number(form.trans_val || 0).toFixed(3)"></div>
-                        </div>
+                    <div x-show="form.receipt_status === 2"
+                         class="r-field justify-center items-center font-extrabold text-[9.5pt] text-rose-700 border border-rose-500 rounded bg-rose-50/90"
+                         style="left: 72mm; top: 45.5mm; width: 66mm; height: 6.5mm;">
+                        CANCELLED / ملغى
                     </div>
 
-                    <!-- Row 2: Received From -->
-                    <div class="receipt-field-box border-b border-dashed border-slate-400 pb-2">
-                        <div class="flex items-baseline justify-between gap-2">
-                            <span class="receipt-static-chrome text-[11px] font-bold text-slate-600 shrink-0">Received with thanks from:</span>
-                            <span class="text-sm font-bold text-slate-950 text-center flex-1 px-2"
-                                  style="font-family: 'Inter', 'Cairo', sans-serif;"
-                                  x-text="form.don_req_desc || '____________________________________'"></span>
-                            <span class="receipt-static-chrome text-xs font-bold text-slate-700 shrink-0" style="font-family: 'Cairo', sans-serif;">استلمنا من الفاضل:</span>
-                        </div>
-                        <div class="flex items-center justify-between text-[11px] text-slate-600 mt-1">
-                            <span class="font-mono" x-text="'Donor Code: #' + (form.donor_code || '-')"></span>
-                            <span class="font-mono" x-show="form.tel" x-text="'Tel: ' + form.tel"></span>
-                        </div>
-                    </div>
+                    <div class="r-field font-mono font-extrabold text-[10.5pt]" dir="ltr"
+                         style="left: 31mm; top: 40.5mm; width: 48mm; height: 6mm;"
+                         x-text="receiptNoFormatted()"></div>
 
-                    <!-- Row 3: The Sum of (Amount in Words) -->
-                    <div class="receipt-field-box border-b border-dashed border-slate-400 pb-2">
-                        <div class="flex items-baseline justify-between gap-2">
-                            <span class="receipt-static-chrome text-[11px] font-bold text-slate-600 shrink-0">The sum of:</span>
-                            <span class="text-xs font-bold text-slate-900 italic text-center flex-1 px-2"
-                                  x-text="(form.amt_txt || 'Zero Dinar, Zero Fils') + ' Only'"></span>
-                            <span class="receipt-static-chrome text-xs font-bold text-slate-700 shrink-0" style="font-family: 'Cairo', sans-serif;">مبلغاً وقدره:</span>
-                        </div>
-                    </div>
+                    <div class="r-field font-mono font-bold text-[9.5pt]" dir="ltr"
+                         style="left: 176mm; top: 40.8mm; width: 26mm; height: 6mm;"
+                         x-text="formatReceiptDate(form.trans_date)"></div>
 
-                    <!-- Row 4: Payment Mode (Cash / Cheque / Bank) -->
-                    <div class="receipt-field-box border-b border-dashed border-slate-400 pb-2 grid grid-cols-12 gap-2 text-xs items-center">
-                        <div class="col-span-4">
-                            <span class="receipt-static-chrome text-[11px] font-bold text-slate-600">Payment Mode: </span>
-                            <span class="font-bold text-slate-950 uppercase ml-1" x-text="selectedPayTypeName()"></span>
-                        </div>
-                        <div class="col-span-4">
-                            <span class="receipt-static-chrome text-[11px] font-bold text-slate-600">Cheque / Ref No: </span>
-                            <span class="font-mono font-bold text-slate-900 ml-1" x-text="form.cheq_visa_no || '-'"></span>
-                        </div>
-                        <div class="col-span-4">
-                            <span class="receipt-static-chrome text-[11px] font-bold text-slate-600">Bank: </span>
-                            <span class="font-semibold text-slate-900 ml-1" x-text="selectedBankName() || '-'"></span>
-                        </div>
-                    </div>
+                    <div class="r-field justify-center font-bold" dir="auto"
+                         :style="`left: 52mm; top: 52.1mm; width: 109mm; height: 5.8mm; font-size: ${receiptDonorLine().length > 42 ? '9pt' : '10.5pt'};`"
+                         x-text="receiptDonorLine()"></div>
 
-                    <!-- Row 5: Being / Donation Purpose & Notes -->
-                    <div class="receipt-field-box border-b border-dashed border-slate-400 pb-2">
-                        <div class="flex items-baseline justify-between gap-2">
-                            <span class="receipt-static-chrome text-[11px] font-bold text-slate-600 shrink-0">Being (Purpose):</span>
-                            <div class="flex-1 px-2 text-center">
-                                <span class="text-xs font-bold text-slate-950" x-text="selectedBandName()"></span>
-                                <span x-show="form.attachments" class="text-xs text-slate-700" x-text="' — ' + form.attachments"></span>
-                            </div>
-                            <span class="receipt-static-chrome text-xs font-bold text-slate-700 shrink-0" style="font-family: 'Cairo', sans-serif;">وذلك عن:</span>
-                        </div>
-                    </div>
+                    <div class="r-field justify-center font-semibold" dir="auto"
+                         :style="`left: 26mm; top: 59.8mm; width: 159mm; height: 5.8mm; font-size: ${receiptAddress().length > 65 ? '8pt' : '9.5pt'};`"
+                         x-text="receiptAddress()"></div>
 
-                    <!-- Row 6: Cashier Signature & Copy Footer -->
-                    <div class="pt-2 flex items-end justify-between text-xs">
-                        <div>
-                            <div class="receipt-static-chrome text-[10px] text-slate-500 uppercase">Issued By (Cashier)</div>
-                            <div class="font-mono font-bold text-slate-900 text-xs mt-0.5"
-                                 x-text="form.user_name || lookups.current_user || 'SAJJAD'"></div>
-                        </div>
-                        <div class="text-center">
-                            <span x-show="form.receipt_status === 2" class="px-3 py-1 rounded bg-rose-100 text-rose-800 font-bold text-xs uppercase border border-rose-300">
-                                CANCELLED RECEIPT
-                            </span>
-                        </div>
-                        <div class="text-right">
-                            <div class="receipt-static-chrome text-[10px] text-slate-500" style="font-family: 'Cairo', sans-serif;">توقيع المستلم / الختم</div>
-                            <div class="receipt-static-chrome w-36 border-b border-slate-400 mt-4"></div>
-                        </div>
-                    </div>
+                    <div class="r-field justify-center font-mono font-bold text-[10pt]" dir="ltr"
+                         style="left: 19mm; top: 67.6mm; width: 165mm; height: 5.8mm;"
+                         x-text="receiptTel()"></div>
+
+                    <div class="r-field justify-center font-bold" dir="auto"
+                         :style="`left: 35mm; top: 75.3mm; width: 140mm; height: 5.8mm; font-size: ${receiptPaymentLine().length > 55 ? '8.5pt' : '10pt'};`"
+                         x-text="receiptPaymentLine()"></div>
+
+                    <div class="r-field justify-center font-bold text-[10pt]" dir="auto"
+                         style="left: 22mm; top: 83.0mm; width: 157mm; height: 5.8mm;"
+                         x-text="selectedBankName()"></div>
+
+                    <div class="r-field justify-center font-bold italic" dir="auto"
+                         :style="`left: 35mm; top: 90.7mm; width: 142mm; height: 5.8mm; font-size: ${receiptAmountWords().length > 68 ? '8pt' : '9.5pt'};`"
+                         x-text="receiptAmountWords()"></div>
+
+                    <div class="r-field justify-center font-bold text-[10pt]" dir="auto"
+                         style="left: 22.5mm; top: 98.4mm; width: 159.5mm; height: 5.8mm;"
+                         x-text="selectedBandName()"></div>
+
+                    <div class="r-field justify-center font-semibold" dir="auto"
+                         :style="`left: 23mm; top: 106.2mm; width: 158mm; height: 5.8mm; font-size: ${(form.attachments || '').trim().length > 72 ? '8pt' : '9.5pt'};`"
+                         x-text="(form.attachments || '').trim()"></div>
+
+                    <div class="r-field justify-center items-center font-semibold text-[8.5pt] text-slate-800"
+                         style="left: 23.5mm; top: 124.2mm; width: 63.5mm; height: 4.8mm;"
+                         x-text="form.user_name || lookups.current_user || 'SAJJAD'"></div>
+
+                    <div class="r-box-val"
+                         :style="`left: 155.5mm; top: 118.0mm; width: 23.0mm; height: 9.5mm; font-size: ${amountDinars().length > 6 ? '10.5pt' : '12.5pt'};`"
+                         x-text="amountDinars()"></div>
+
+                    <div class="r-box-val text-[12.5pt]"
+                         style="left: 179.5mm; top: 118.0mm; width: 22.0mm; height: 9.5mm;"
+                         x-text="amountFils()"></div>
                 </div>
             </div>
         </template>
@@ -869,6 +985,7 @@
                     donor_type: 1,
                     donor_code: '',
                     band_det_cd: 1,
+                    band_name: '',
                     trans_date: '',
                     trans_val: '',
                     don_req_desc: '',
@@ -881,7 +998,9 @@
                     amt_txt: '',
                     chk_ser: '',
                     addresss_tel: '',
+                    donor_address: '',
                     tel: '',
+                    donor_mobile: '',
                     auto_num: 1,
                     receipt_status: 1,
                     print_counter: 0,
@@ -895,7 +1014,8 @@
                 rows: [],
                 summary: { total_rows: 0, active_count: 0, cancelled_count: 0, total_active_bhd: 0 },
                 pagination: { page: 1, page_size: 50, total_rows: 0, total_pages: 1 },
-                printSettings: { preprintedOnly: true, offsetX: 0, offsetY: 0 },
+                printSettings: { preprintedOnly: true, offsetX: 0, offsetY: 0, copy2OffsetY: 0 },
+                previewScale: 0.72,
                 toast: { message: '', type: 'success' },
 
                 async init() {
@@ -903,6 +1023,14 @@
                     if (savedSettings) {
                         try { this.printSettings = { ...this.printSettings, ...JSON.parse(savedSettings) }; } catch (e) {}
                     }
+                    this.$nextTick(() => {
+                        this.updatePreviewScale();
+                        if (window.ResizeObserver && this.$refs.previewWrap) {
+                            const ro = new ResizeObserver(() => this.updatePreviewScale());
+                            ro.observe(this.$refs.previewWrap);
+                        }
+                        window.addEventListener('resize', () => this.updatePreviewScale());
+                    });
                     const lkpRes = await fetch('/api/cash-donations/lookups');
                     if (lkpRes.ok) {
                         this.lookups = await lkpRes.json();
@@ -922,8 +1050,22 @@
                     }
                 },
 
+                updatePreviewScale() {
+                    const wrap = this.$refs.previewWrap;
+                    if (!wrap || !wrap.clientWidth) return;
+                    const scale = wrap.clientWidth / 793.7;
+                    this.previewScale = Math.min(1, Math.max(0.35, Number(scale.toFixed(4))));
+                },
+
                 savePrintSettings() {
                     localStorage.setItem('dic_receipt_print_settings', JSON.stringify(this.printSettings));
+                },
+
+                resetPrintSettings() {
+                    this.printSettings.offsetX = 0;
+                    this.printSettings.offsetY = 0;
+                    this.printSettings.copy2OffsetY = 0;
+                    this.savePrintSettings();
                 },
 
                 showToast(msg, type = 'success') {
@@ -949,6 +1091,7 @@
                         donor_type: 1,
                         donor_code: '',
                         band_det_cd: 1,
+                        band_name: '',
                         trans_date: this.lookups.today || new Date().toISOString().slice(0, 10),
                         trans_val: '',
                         don_req_desc: '',
@@ -961,7 +1104,9 @@
                         amt_txt: '',
                         chk_ser: '',
                         addresss_tel: '',
+                        donor_address: '',
                         tel: '',
+                        donor_mobile: '',
                         auto_num: 1,
                         receipt_status: 1,
                         print_counter: 0,
@@ -985,10 +1130,13 @@
                 },
 
                 pickDonor(d) {
+                    const mob = d.mobile || d.tel_home || d.tel_office || '';
                     this.form.donor_code = d.donor_cd;
                     this.form.don_req_desc = d.donor_ename || d.donor_name || '';
-                    this.form.tel = d.mobile || d.tel_home || d.tel_office || '';
+                    this.form.tel = mob;
+                    this.form.donor_mobile = mob;
                     this.form.addresss_tel = d.donor_address || '';
+                    this.form.donor_address = d.donor_address || '';
                     this.donorSearchQuery = `#${d.donor_cd} - ${d.donor_ename || d.donor_name}`;
                     this.donorSearchResults = [];
                 },
@@ -1049,13 +1197,78 @@
 
                 selectedBandName() {
                     const b = (this.lookups.band_details || []).find(x => x.band_det_cd === Number(this.form.band_det_cd));
-                    return b ? b.band_det_edesc : 'Donation';
+                    return b ? b.band_det_edesc : (this.form.band_name || 'Donation');
                 },
 
                 selectedBankName() {
                     if (!this.form.bank_cd) return '';
                     const bk = (this.lookups.banks || []).find(x => x.bank_cd === Number(this.form.bank_cd));
                     return bk ? bk.bank_e_desc : '';
+                },
+
+                receiptNoFormatted() {
+                    const yr = this.form.trns_year || '';
+                    const no = this.form.vouch_no || '';
+                    if (!yr && !no) return '';
+                    return `${yr} / ${no}`;
+                },
+
+                formatReceiptDate(d) {
+                    if (!d) return '';
+                    const m = String(d).trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+                    if (m) return `${m[3]}/${m[2]}/${m[1]}`;
+                    return String(d);
+                },
+
+                receiptDonorLine() {
+                    const name = (this.form.don_req_desc || this.form.donor_display_name || '').trim();
+                    const code = this.form.donor_code ? ` (#${this.form.donor_code})` : '';
+                    return name ? `${name}${code}` : '';
+                },
+
+                receiptAddress() {
+                    return (this.form.addresss_tel || this.form.donor_address || '').trim();
+                },
+
+                receiptTel() {
+                    return (this.form.tel || this.form.donor_mobile || '').trim();
+                },
+
+                receiptPaymentLine() {
+                    const base = this.selectedPayTypeName();
+                    const ref = (this.form.cheq_visa_no || '').trim();
+                    const ser = (this.form.chk_ser || '').trim();
+                    const payType = Number(this.form.trans_pay_type);
+                    if (!ref) return base;
+                    if (payType === 2) {
+                        return `${base} — Chq No: ${ref}` + (ser ? ` / Ser: ${ser}` : '');
+                    }
+                    if (payType === 3) {
+                        return `${base} — Card/Ref: ${ref}`;
+                    }
+                    return `${base} — Ref: ${ref}`;
+                },
+
+                receiptAmountWords() {
+                    const txt = (this.form.amt_txt || '').trim();
+                    if (!txt) return '';
+                    return /only$/i.test(txt) ? txt : `${txt} Only`;
+                },
+
+                amountDinars() {
+                    const raw = this.form.trans_val;
+                    if (raw === '' || raw === null || raw === undefined || isNaN(Number(raw))) return '0';
+                    const fixed = Math.max(0, Number(raw)).toFixed(3);
+                    const [intPart] = fixed.split('.');
+                    return Number(intPart).toLocaleString('en-US');
+                },
+
+                amountFils() {
+                    const raw = this.form.trans_val;
+                    if (raw === '' || raw === null || raw === undefined || isNaN(Number(raw))) return '000';
+                    const fixed = Math.max(0, Number(raw)).toFixed(3);
+                    const [, decPart] = fixed.split('.');
+                    return decPart || '000';
                 },
 
                 async saveVoucher(andPrint = false) {
@@ -1108,7 +1321,10 @@
                         ...v,
                         is_new: false,
                         bank_cd: v.bank_cd || '',
-                        visa_ex_date: v.visa_ex_date || ''
+                        visa_ex_date: v.visa_ex_date || '',
+                        donor_address: v.donor_address || '',
+                        donor_mobile: v.donor_mobile || '',
+                        band_name: v.band_name || ''
                     };
                     this.donorSearchQuery = `#${v.donor_code} - ${v.donor_display_name || v.don_req_desc}`;
                     if (triggerPrint) {

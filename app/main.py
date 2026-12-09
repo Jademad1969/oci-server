@@ -7262,6 +7262,131 @@ async def export_cash_report_csv_api(
     )
 
 
+async def _query_cash_donor_monthly_matrix(db: AsyncSession, year: int, q: str = "") -> dict[str, Any]:
+    where_parts = [
+        "v.donor_type = 1",
+        "v.receipt_status = 1",
+        "v.trns_year = :yr",
+    ]
+    params: dict[str, Any] = {"yr": int(year)}
+    q_clean = (q or "").strip()
+    if q_clean:
+        where_parts.append("""(
+            CAST(v.donor_code AS TEXT) ILIKE :q
+            OR COALESCE(d.donor_ename, '') ILIKE :q
+            OR COALESCE(d.donor_name, '') ILIKE :q
+            OR COALESCE(v.don_req_desc, '') ILIKE :q
+            OR COALESCE(d.mobile, '') ILIKE :q
+        )""")
+        params["q"] = f"%{q_clean}%"
+
+    where_sql = " AND ".join(where_parts)
+    res = await db.execute(text(f"""
+        SELECT
+            v.donor_code AS donor_cd,
+            COALESCE(
+                NULLIF(TRIM(d.donor_ename), ''),
+                NULLIF(TRIM(d.donor_name), ''),
+                NULLIF(TRIM(MAX(v.don_req_desc)), ''),
+                'Donor #' || v.donor_code
+            ) AS display_name,
+            COALESCE(TRIM(d.donor_name), '') AS donor_name_ar,
+            COALESCE(d.mobile, d.tel_home, d.tel_office, '') AS mobile,
+            SUM(CASE WHEN EXTRACT(MONTH FROM v.trans_date)::int = 1  THEN COALESCE(v.trans_val, 0) ELSE 0 END)::float8 AS m1,
+            SUM(CASE WHEN EXTRACT(MONTH FROM v.trans_date)::int = 2  THEN COALESCE(v.trans_val, 0) ELSE 0 END)::float8 AS m2,
+            SUM(CASE WHEN EXTRACT(MONTH FROM v.trans_date)::int = 3  THEN COALESCE(v.trans_val, 0) ELSE 0 END)::float8 AS m3,
+            SUM(CASE WHEN EXTRACT(MONTH FROM v.trans_date)::int = 4  THEN COALESCE(v.trans_val, 0) ELSE 0 END)::float8 AS m4,
+            SUM(CASE WHEN EXTRACT(MONTH FROM v.trans_date)::int = 5  THEN COALESCE(v.trans_val, 0) ELSE 0 END)::float8 AS m5,
+            SUM(CASE WHEN EXTRACT(MONTH FROM v.trans_date)::int = 6  THEN COALESCE(v.trans_val, 0) ELSE 0 END)::float8 AS m6,
+            SUM(CASE WHEN EXTRACT(MONTH FROM v.trans_date)::int = 7  THEN COALESCE(v.trans_val, 0) ELSE 0 END)::float8 AS m7,
+            SUM(CASE WHEN EXTRACT(MONTH FROM v.trans_date)::int = 8  THEN COALESCE(v.trans_val, 0) ELSE 0 END)::float8 AS m8,
+            SUM(CASE WHEN EXTRACT(MONTH FROM v.trans_date)::int = 9  THEN COALESCE(v.trans_val, 0) ELSE 0 END)::float8 AS m9,
+            SUM(CASE WHEN EXTRACT(MONTH FROM v.trans_date)::int = 10 THEN COALESCE(v.trans_val, 0) ELSE 0 END)::float8 AS m10,
+            SUM(CASE WHEN EXTRACT(MONTH FROM v.trans_date)::int = 11 THEN COALESCE(v.trans_val, 0) ELSE 0 END)::float8 AS m11,
+            SUM(CASE WHEN EXTRACT(MONTH FROM v.trans_date)::int = 12 THEN COALESCE(v.trans_val, 0) ELSE 0 END)::float8 AS m12,
+            SUM(COALESCE(v.trans_val, 0))::float8 AS total_bhd,
+            COUNT(*)::int AS receipt_count
+        FROM vouch_mstr v
+        LEFT JOIN cash_donors d ON v.donor_code = d.donor_cd
+        WHERE {where_sql}
+        GROUP BY v.donor_code, d.donor_ename, d.donor_name, d.mobile, d.tel_home, d.tel_office
+        ORDER BY total_bhd DESC, display_name ASC
+    """), params)
+
+    rows = [dict(r._mapping) for r in res]
+    month_totals = {f"m{i}": 0.0 for i in range(1, 13)}
+    grand_total = 0.0
+    total_receipts = 0
+    for r in rows:
+        for i in range(1, 13):
+            k = f"m{i}"
+            val = round(float(r.get(k) or 0.0), 3)
+            r[k] = val
+            month_totals[k] = round(month_totals[k] + val, 3)
+        r["total_bhd"] = round(float(r.get("total_bhd") or 0.0), 3)
+        grand_total = round(grand_total + r["total_bhd"], 3)
+        total_receipts += int(r.get("receipt_count") or 0)
+
+    return {
+        "year": int(year),
+        "total_donors": len(rows),
+        "total_receipts": total_receipts,
+        "grand_total_bhd": grand_total,
+        "month_totals": month_totals,
+        "rows": rows,
+    }
+
+
+@app.get("/api/cash-reports/donor-monthly-matrix")
+async def cash_donor_monthly_matrix_api(
+    year: int,
+    q: str = "",
+    db: AsyncSession = Depends(get_db)
+):
+    return await _query_cash_donor_monthly_matrix(db=db, year=year, q=q)
+
+
+@app.get("/api/cash-reports/donor-monthly-matrix/export-xlsx")
+async def export_cash_donor_monthly_matrix_xlsx_api(
+    year: int,
+    q: str = "",
+    db: AsyncSession = Depends(get_db)
+):
+    data = await _query_cash_donor_monthly_matrix(db=db, year=year, q=q)
+    headers = [
+        "#", "Donor Code", "Donor Name", "Arabic Name",
+        "Jan", "Feb", "Mar", "Apr", "May", "Jun",
+        "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+        "Annual Total (BHD)", "Receipts"
+    ]
+    excel_rows: list[list[Any]] = []
+    for idx, r in enumerate(data["rows"], start=1):
+        excel_rows.append([
+            idx,
+            r["donor_cd"],
+            r["display_name"],
+            r["donor_name_ar"],
+            r["m1"], r["m2"], r["m3"], r["m4"], r["m5"], r["m6"],
+            r["m7"], r["m8"], r["m9"], r["m10"], r["m11"], r["m12"],
+            r["total_bhd"],
+            r["receipt_count"],
+        ])
+    mt = data["month_totals"]
+    excel_rows.append([
+        "", "", "GRAND TOTAL (BHD)", "",
+        mt["m1"], mt["m2"], mt["m3"], mt["m4"], mt["m5"], mt["m6"],
+        mt["m7"], mt["m8"], mt["m9"], mt["m10"], mt["m11"], mt["m12"],
+        data["grand_total_bhd"],
+        data["total_receipts"],
+    ])
+    return _build_excel_response(
+        sheet_title=f"Cash Matrix {year}",
+        headers=headers,
+        rows=excel_rows,
+        filename=f"cash_donor_monthly_matrix_{year}.xlsx",
+    )
+
+
 # =================================================================================
 # GENERAL SYSTEM SETTINGS (/settings) — Modular ERP Configuration
 # =================================================================================
